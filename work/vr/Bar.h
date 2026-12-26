@@ -17,6 +17,7 @@ constexpr int width = 2048, height = 208;
 constexpr int first = 1100, buttonStride = 233, sizeX = 217, top = 22, sizeY = 164;
 constexpr int sceneButton = 12, sceneX = 842;
 constexpr int modsButton = 28, modsX = sceneX-buttonStride;
+constexpr int updatesButton = 38, updatesX=16, updatesWidth=173;
 
 inline Color color(unsigned rgb) { return Color(0xff000000u | rgb); }
 constexpr unsigned ice = 0xf3f8ff, muted = 0xc3d5e9, mint = 0x73f5dc;
@@ -92,6 +93,18 @@ inline void scenery(Graphics& g,float x,float y,unsigned ink) {
     PointF ridge[]={{x-32,y+20},{x-9,y-14},{x+4,y+5},{x+14,y-6},{x+32,y+20},{x-32,y+20}};
     g.DrawLines(&p,ridge,6);
     g.DrawEllipse(&p,x+6,y-27,15.f,15.f);
+}
+inline void syncIcon(Graphics& g,float x,float y,unsigned ink,float scale=1){
+    auto saved=g.Save();
+    g.TranslateTransform(x,y);g.ScaleTransform(scale,scale);
+    Pen p(color(ink),4.8f);p.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
+    for(int i=0;i<2;i++){
+        g.DrawArc(&p,-26,-26,52,52,-164,132);
+        line(g,p,22,-14,22,-31);
+        line(g,p,22,-14,5,-14);
+        g.RotateTransform(180);
+    }
+    g.Restore(saved);
 }
 inline void extensions(Graphics& g,float x,float y,unsigned ink,unsigned fill) {
     for(int j=0;j<3;++j)rect(g,x-27+33*(j%2),y-27+33*(j/2),21,21,5,fill,ink,4.4f);
@@ -195,6 +208,7 @@ inline int barHit(float u, float v) {
     if(x>=518 && x<860 && y>=218 && y<300)return 11;
     if(x>=1754 && x<2034 && y>=218 && y<300)return 4;
     if (!(y >= top && y < top + sizeY)) return -1;
+    if(x>=updatesX && x<updatesX+updatesWidth)return updatesButton;
     if(x>=sceneX && x<sceneX+sizeX)return sceneButton;
     if(x>=modsX && x<modsX+sizeX)return modsButton;
     for (int i=0; i<4; ++i) {
@@ -215,9 +229,15 @@ inline void paintBar(std::vector<unsigned char>& bgra, int hover, int pressed,
     g.Clear(color(0x0b1525));
     LinearGradientBrush backdrop(Point(0,0),Point(width,0),color(0x102132),color(0x0c1524));
     g.FillRectangle(&backdrop,0,0,width,height);
-    constexpr int a = 64, b = 144;
-    key(g,22,a,L"扳机",88); text(g,L"点击",155,a,33,ice,false,69);
-    key(g,22,b,L"握把",88); text(g,L"移动",155,b,33,ice,false,69);
+    {
+        const bool hot=hover==updatesButton,down=pressed==updatesButton;
+        const unsigned ink=down?0x0a1a28u:mint;
+        constexpr float cx=updatesX+updatesWidth*.5f;
+        rect(g,updatesX,top,updatesWidth,sizeY,26,down?mint:hot?0x17464e:0x12373e,
+             hot||down?mint:0x407a80,hot?4.f:2.f);
+        syncIcon(g,cx,72,ink);
+        text(g,deskui::choose(L"更新",L"Updates"),cx,140,36,ink,true,updatesWidth-14);
+    }
     plugins(g,mods);
     {
         const bool hot=hover==modsButton, down=pressed==modsButton;

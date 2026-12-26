@@ -62,7 +62,13 @@ if([IO.File]::Exists($zip)){[IO.File]::Delete($zip)}
 New-UpdateManifest -Archive $zip -Destination $dist
 Copy-Item -LiteralPath "$stage\AetherUpdate.exe" -Destination "$dist\AetherUpdate.exe" -Force
 $cs="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-$installer=[IO.File]::ReadAllText("$root\launcher\Setup.cs").Replace('const string Version="0.1.1";',('const string Version="'+$version+'";')).Replace('AssemblyVersion("0.1.1.0")',('AssemblyVersion("'+$version+'.0")'))
+$installer=[IO.File]::ReadAllText("$root\launcher\Setup.cs")
+# The setup title and assembly version follow the archive, including hot-only releases.
+$installer=$installer -creplace 'const string Version="[0-9]+\.[0-9]+\.[0-9]+";',('const string Version="'+$version+'";')
+$installer=$installer -creplace 'AssemblyVersion\("[0-9]+\.[0-9]+\.[0-9]+\.0"\)',('AssemblyVersion("'+$version+'.0")')
+if(!$installer.Contains('const string Version="'+$version+'";') -or !$installer.Contains('AssemblyVersion("'+$version+'.0")')){
+    throw 'Could not set the installer version to the release version.'
+}
 [IO.File]::WriteAllText("$stage-Setup.cs",$installer)
 & $cs /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:Microsoft.CSharp.dll "/win32icon:$root\art\AetherDesk.ico" "/resource:$zip,AetherDesk.zip" "/out:$setup" "$stage-Setup.cs"
 if($LASTEXITCODE){throw 'Installer compilation failed'}

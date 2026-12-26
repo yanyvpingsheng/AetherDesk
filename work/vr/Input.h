@@ -9,6 +9,7 @@
 #include "Pinyin.h"
 #include "scene/Menu.h"
 #include "mods/Menu.h"
+#include "UpdatePanel.h"
 struct Control {
   Apps phone;
   Shutter shutter;
@@ -84,13 +85,19 @@ struct Control {
   }
   int toolbarHit(float u,float v)const{
     if(shutter.mode!=Shutter::Closed)return shutter.hit(u,v);
+    if(updateui::open(featureState))return updateui::hit(featureState,u,v);
     if(sceneMenu&&v*312<deskbar::height)return qscene::menu::hit(u,v);
     if(mods.open&&v*312<deskbar::height)return deskmods::menu::hit(mods,u,v);
     int i=barHit(u,v);
+    if(i==deskbar::updatesButton&&(powerDetails||pcWarn>GetTickCount64()))return -1;
     if((i==deskbar::sceneButton||i==deskbar::modsButton)&&powerDetails&&pcWarn<=GetTickCount64())return -1;
     return i;
   }
   void action(int i){
+    if(i>=updateui::Open&&i<=updateui::Close){
+      exitAt=0;powerDetails=sceneMenu=mods.open=false;
+      updateui::apply(featureState,i,GetTickCount64());barDirty=true;return;
+    }
     if(i>=deskmods::menu::Open&&i<=deskmods::menu::Last){
       exitAt=0;
       if(i==deskmods::menu::Open){powerDetails=false;sceneMenu=false;}
@@ -186,6 +193,7 @@ struct Control {
   }
   void advance(Pose headNow,Hands& hands,float dt){
     head=headNow;ULONGLONG now=GetTickCount64();hover=-1;keyHover=-1;int appX=-1,appY=-1;
+    if(updateui::open(featureState)&&updateui::refresh(featureState,now))barDirty=true;
     for(int k=0;k<2;k++){
       auto& s=k==0?hands.left:hands.right;auto& f=finger[k];
       if(!s.tracked){
@@ -206,6 +214,7 @@ struct Control {
       bool tr=s.trigger>(f.trigger?.24f:.59f),gr=s.grip>(f.grip?.26f:.60f);
       if(s.secondary&&!f.secondary){f.heldAt=now;f.didReset=false;release(true);
         if(shutter.mode!=Shutter::Closed){shutter.cancel();f.didReset=true;notice(L"已取消截图");}
+        else if(updateui::open(featureState)){action(updateui::Close);f.didReset=true;}
         else if(sceneMenu){action(qscene::menu::Close);f.didReset=true;}
         else if(mods.open){action(deskmods::menu::Close);f.didReset=true;}
         else action(0);}
@@ -252,8 +261,9 @@ struct Control {
       }else if(owner<0&&!gr&&!s.secondary&&h.valid()&&!layout.mask(h.panel)){
         if(tr&&!f.trigger)press(k,h,false);
         else if(s.primary&&!f.primary)press(k,h,true);
-        else if(shutter.mode==Shutter::Closed&&!tr&&!s.primary&&std::abs(s.stickY)>.44f&&now-f.scrolled>(h.panel==1?310:90)){
+        else if(shutter.mode==Shutter::Closed&&!tr&&!s.primary&&std::abs(s.stickY)>.44f&&now-f.scrolled>(h.panel==1||h.panel==2?310:90)){
           int d=s.stickY>0?120:-120;f.scrolled=now;
+          if(h.panel==2&&updateui::open(featureState))action(d>0?updateui::Previous:updateui::Next);
           if(isPc(h.panel)&&ready[h.panel]&&!pc.scroll(monitor[h.panel],h.u,h.v,d))rejected(h.panel,pc.error());
           if(h.panel==1){auto pt=local(h);phone.scroll(pt.x,pt.y,d);}
           if(h.panel==MobilePanel&&ready[MobilePanel])mobile.send(MobileAction::Scroll,h.u,h.v,d);

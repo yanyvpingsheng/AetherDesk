@@ -47,6 +47,14 @@ Look to your right, about 70° from center in the default layout. The phone pane
 
 ## GitHub updates / 自动更新
 
+In VR, press **Updates** at the left of the toolbar to see the installed version, the latest known release and its notes. Select **Check for updates** with the trigger, even with automatic updates off. Use the thumbstick or the page buttons to browse notes. Return with B/Y or the on-screen back button. Transfer progress shows the downloaded ZIP bytes and total in MiB. Verification and installation can still be pending at 100%. Closing the panel does not cancel the download.
+
+在 VR 底部工具栏左侧点 **更新**，可以查看当前安装版本、已查到的最新版本和更新说明。用扳机点 **检查更新**，即使关闭自动检查也能手动查。用摇杆或翻页按钮阅读说明，按 B/Y 或点返回收起面板。下载进度以实际接收的 ZIP 字节数计算，达到 100% 后还需校验和安装。收起面板不会中断下载。
+
+Release notes are display-only excerpts of the latest GitHub release. Offline, the last retrieved notes can remain visible. During the first upgrade from 0.1.1, the panel can appear before the new updater is installed. The old worker has no byte counters or notes. Exit normally once to finish that upgrade.
+
+更新说明取自 GitHub 正式版正文，仅供阅读。断网时可能显示上次缓存的内容。首次从 0.1.1 升级时，面板可以先热加载，但旧更新器还不能提供更新说明和精确进度。正常退出一次完成升级后即可显示。
+
 Release builds check yanyvpingsheng/AetherDesk on GitHub at startup and once an hour while the hub or VR desktop is open. Checks use the public latest stable release, without a personal access token. GitHub receives ordinary HTTPS requests. The updater sends no pairing information, screen contents or diagnostics. The update switch is independent of the Android tools button.
 
 发布版会在启动时及启动器或 VR 桌面打开期间每小时检查一次 GitHub 正式版本，跳过预发布。无需 GitHub 登录。更新器只发起普通 HTTPS 请求，不上传设备身份、屏幕或日志。启动器底部的「GitHub 更新」可关闭自动检查，手动「立即检查」仍可用。关闭开关不会取消已下载且已验证的更新。

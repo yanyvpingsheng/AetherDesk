@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Cache;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 // Public GitHub releases only. No asset URL, algorithm or key is supplied by
@@ -78,7 +79,69 @@ internal sealed class Feed {
         return new Feed(rows[1], rows[4], rows[3], size, manifest);
     }
 
-    static string NewVersion(byte[] json, System.Version installed) {
+    // GitHub release descriptions are editable independently of the signed
+    // package. Keep a bounded display-only excerpt, never a target or command.
+    // Drop markup-heavy lines rather than interpreting arbitrary Markdown.
+    static readonly Regex SkipNote = new Regex(
+        @"[<>|{}\[\]\x60\\]|://|//|(?:^|\s)(?:www\.|mailto:|data:|javascript:)|" +
+        @"\b[a-z0-9-]{1,63}\.[a-z]{2,}(?![a-z0-9])|\.(?:exe|dll|msi|zip|apk|ps1|cmd|bat|txt|tar|gz)(?![a-z0-9])|" +
+        @"\b(?:sha256sums?|powershell|cmd\.exe)\b|[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+    internal static string Notes(string body) {
+        if (String.IsNullOrEmpty(body)) return "";
+        var lines = new List<string>();
+        int remaining = 4000;
+        string fence = null, block = null;
+        using (var reader = new StringReader(body)) {
+            string raw;
+            while (lines.Count < 12 && (raw = reader.ReadLine()) != null) {
+                string s = raw.Trim();
+                if (block != null) {
+                    if (s.IndexOf(block, StringComparison.OrdinalIgnoreCase) >= 0) block = null;
+                    continue;
+                }
+                if (fence != null) {
+                    if (s.StartsWith(fence, StringComparison.Ordinal)) fence = null;
+                    continue;
+                }
+                if (s.StartsWith("\x60\x60\x60", StringComparison.Ordinal) || s.StartsWith("~~~", StringComparison.Ordinal)) {
+                    fence = s.Substring(0, 3);
+                    continue;
+                }
+                if (s.StartsWith("<!--", StringComparison.Ordinal)) block = "-->";
+                else if (s.StartsWith("<script", StringComparison.OrdinalIgnoreCase)) block = "</script>";
+                else if (s.StartsWith("<style", StringComparison.OrdinalIgnoreCase)) block = "</style>";
+                else if (s.StartsWith("<pre", StringComparison.OrdinalIgnoreCase)) block = "</pre>";
+                if (block != null) {
+                    if (s.IndexOf(block, StringComparison.OrdinalIgnoreCase) >= 0) block = null;
+                    continue;
+                }
+                if (s.Length == 0 || s.Length > 1024 || s[0] == '#' || raw[0] == '\t' ||
+                    raw.StartsWith("    ", StringComparison.Ordinal)) continue;
+                try { if (SkipNote.IsMatch(s)) continue; }
+                catch (RegexMatchTimeoutException) { continue; }
+                s = s.TrimStart(' ', '-', '*', '+', '•').Replace("**","").Replace("__","").Replace('　',' ').Trim();
+                if (s.Length < 2 || !Char.IsLetterOrDigit(s,0)) continue;
+                if (s.Length > 120) {
+                    int cut = s.LastIndexOfAny(new[]{'。','！','？','.','!','?'},119);
+                    if (cut >= 30) s = s.Substring(0,cut+1);
+                    else {
+                        cut = s.LastIndexOf(' ',118);
+                        if (cut < 65) cut = Char.IsHighSurrogate(s[118]) ? 118 : 119;
+                        s = s.Substring(0,cut).TrimEnd() + "…";
+                    }
+                }
+                if (lines.Contains(s)) continue;
+                int size = Encoding.UTF8.GetByteCount(s) + 1;
+                if (size > remaining) break;
+                remaining -= size;
+                lines.Add(s);
+            }
+        }
+        return String.Join("\n",lines);
+    }
+
+    internal static string NewVersion(byte[] json, System.Version installed, Action<string,string> onNotes) {
         var parser = new JavaScriptSerializer { MaxJsonLength = 512 * 1024, RecursionLimit = 20 };
         var release = parser.DeserializeObject(new UTF8Encoding(false, true).GetString(json))
                       as IDictionary<string,object>;
@@ -88,12 +151,21 @@ internal sealed class Feed {
         var tag = release["tag_name"] as string;
         Require(tag != null && tag.StartsWith("v", StringComparison.Ordinal));
         string version = tag.Substring(1);
-        return Canonical(version).CompareTo(installed) > 0 ? version : null;
+        bool newer = Canonical(version).CompareTo(installed) > 0;
+        if (onNotes != null) {
+            object body;
+            release.TryGetValue("body",out body);
+            onNotes(version,Notes(body as string));
+        }
+        return newer ? version : null;
     }
 
     internal static Feed Latest(System.Version installed) {
+        return LatestWithNotes(installed,null);
+    }
+    internal static Feed LatestWithNotes(System.Version installed, Action<string,string> onNotes) {
         if (installed == null) throw new ArgumentNullException("installed");
-        string version = NewVersion(Fetch(LatestUrl, 512 * 1024, false), installed);
+        string version = NewVersion(Fetch(LatestUrl, 512 * 1024, false), installed, onNotes);
         if (version == null) return null;
         Feed feed = Parse(Fetch(Assets + version + "/AetherDesk-update.txt", MaxManifest, true));
         Require(feed.Version == version);
@@ -101,7 +173,11 @@ internal sealed class Feed {
     }
 
     internal byte[] Download() {
-        var archive = Fetch(Assets + Version + "/AetherDesk-" + Version + "-windows-x64.zip", (int)Size, true);
+        return DownloadWithProgress(null);
+    }
+    internal byte[] DownloadWithProgress(Action<long,long> progress) {
+        if (progress != null) progress(0,Size);
+        var archive = Fetch(Assets + Version + "/AetherDesk-" + Version + "-windows-x64.zip", (int)Size, true, progress);
         CheckArchive(archive);
         return archive;
     }
@@ -122,7 +198,32 @@ internal sealed class Feed {
                url.Host == "github-releases.githubusercontent.com";
     }
 
-    static byte[] Fetch(string address, int limit, bool asset) {
+    internal static byte[] ReadBody(Stream stream, int limit, long declared, Stopwatch timer, int budget,
+                                   Action<long,long> progress) {
+        Require(declared <= limit && (progress == null || declared < 0 || declared == limit));
+        long last = timer.ElapsedMilliseconds;
+        using (var output = new MemoryStream()) {
+            var block = new byte[64 * 1024];
+            for (;;) {
+                if (timer.ElapsedMilliseconds >= budget) throw new TimeoutException();
+                int n = stream.Read(block, 0, block.Length);
+                if (n == 0) break;
+                Require(output.Length + n <= limit);
+                output.Write(block, 0, n);
+                // Only ZIP requests have a signed, exact length. Ignore any
+                // HTTP transfer estimates, including chunked responses.
+                if (progress != null && (output.Length == limit || timer.ElapsedMilliseconds - last >= 400)) {
+                    progress(output.Length,limit);
+                    last = timer.ElapsedMilliseconds;
+                }
+            }
+            Require(output.Length != 0 && (declared < 0 || declared == output.Length) &&
+                    (progress == null || output.Length == limit));
+            return output.ToArray();
+        }
+    }
+
+    static byte[] Fetch(string address, int limit, bool asset, Action<long,long> progress = null) {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         var uri = new Uri(address);
         var timer = Stopwatch.StartNew();
@@ -154,19 +255,7 @@ internal sealed class Feed {
                     }
                     Require(code == 200 && response.ContentLength <= limit);
                     using (var stream = response.GetResponseStream())
-                    using (var output = new MemoryStream()) {
-                        var block = new byte[64 * 1024];
-                        for (;;) {
-                            if (timer.ElapsedMilliseconds >= budget) throw new TimeoutException();
-                            int n = stream.Read(block, 0, block.Length);
-                            if (n == 0) break;
-                            Require(output.Length + n <= limit);
-                            output.Write(block, 0, n);
-                        }
-                        Require(output.Length != 0 && (response.ContentLength < 0 ||
-                                response.ContentLength == output.Length));
-                        return output.ToArray();
-                    }
+                        return ReadBody(stream,limit,response.ContentLength,timer,budget,progress);
                 }
             } catch (WebException ex) {
                 if (ex.Response != null) ex.Response.Close();

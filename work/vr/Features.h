@@ -26,6 +26,9 @@ inline void drawBar(Request& r,Pixels& pix){
     if(c.shutter.mode!=Shutter::Closed){
         pix.resize(deskbar::width*deskbar::height*4);
         c.shutter.top(pix,c.hover,pressed);
+    }else if(updateui::open(c.featureState)){
+        updateui::draw(pix,c.featureState,c.hover,pressed);
+        return;
     }else if(c.sceneMenu){
         qscene::menu::draw(pix,c.scene,c.hover,pressed,r.warn?c.warning:std::wstring{});
     }else if(c.mods.open){

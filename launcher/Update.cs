@@ -8,18 +8,34 @@ using System.Windows.Forms;
 using System.ComponentModel;
 [assembly:AssemblyTitle("AetherDesk Update")]
 [assembly:AssemblyProduct("AetherDesk")]
-[assembly:AssemblyVersion("0.1.1.0")]
+[assembly:AssemblyVersion("0.1.2.0")]
 
 internal sealed class Update {
-    const string Request=".updates/check", Status=".updates/status.txt";
+    const string Request=".updates/check", Status=".updates/status.txt", Notes=".updates/notes.txt";
     readonly Install disk;
     bool interactive;
     Update(Install install,bool show){disk=install;interactive=show;}
     static string T(string en,string zh){return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh"?zh:en;}
     static void Message(string text){MessageBox.Show(text,"AetherDesk",MessageBoxButtons.OK,MessageBoxIcon.Information);}
-    void Report(string code,string version=""){
+    void SaveDisplay(string path,string text,int limit){
+        // These caches are display-only. Replace malformed text and avoid
+        // rewriting unchanged files on each poll.
+        try{if(disk.Text(path,limit)==text)return;}
+        catch(InvalidDataException){}catch(System.Text.DecoderFallbackException){}
+        disk.WriteText(path,text);
+    }
+    void Report(string code,string version="",long received=0,long total=0){
         var value=code+"\n"+version+"\n";
-        if(disk.Text(Status)!=value)disk.WriteText(Status,value);
+        if(code=="downloading")value+=received.ToString(CultureInfo.InvariantCulture)+"\n"+
+                                      total.ToString(CultureInfo.InvariantCulture)+"\n";
+        SaveDisplay(Status,value,512);
+    }
+    void SaveNotes(string version,string notes){
+        // Notes are presentation-only. A stale, locked or damaged copy must not
+        // prevent a signed update, and failed network checks retain the cache.
+        string text=version+"\n"+(notes.Length==0?"":notes+"\n");
+        try{SaveDisplay(Notes,text,4096);}
+        catch(IOException){}catch(UnauthorizedAccessException){}
     }
     bool Running(string key){
         var path=disk.PathFor(key);
@@ -42,12 +58,17 @@ internal sealed class Update {
     bool Enabled(){return !File.Exists(disk.PathFor("update-off.txt"));}
     bool Requested(){
         if(!File.Exists(disk.PathFor(Request)))return false;
-        disk.Delete(Request);return true;
+        // A VR request only needs the marker. If its writer still holds the
+        // file, leave it for the next poll instead of exiting the watcher.
+        try{disk.Delete(Request);return true;}
+        catch(IOException){return false;}
     }
     UpdatePlan Check(bool manual,UpdatePlan waiting){
         Report("checking");
         var installed=waiting==null?disk.Current():new Version(waiting.Release.Version);
-        Feed feed=Feed.Latest(installed);
+        string noteVersion=null,notes=null;
+        Feed feed=Feed.LatestWithNotes(installed,(v,text)=>{noteVersion=v;notes=text;});
+        if(noteVersion!=null)SaveNotes(noteVersion,notes);
         if(feed==null){
             if(waiting==null){
                 Report("current",installed.ToString());
@@ -56,8 +77,7 @@ internal sealed class Update {
             return null;
         }
         if(!manual&&!Enabled())return null;
-        Report("downloading",feed.Version);
-        var zip=feed.Download();
+        var zip=feed.DownloadWithProgress((received,total)=>Report("downloading",feed.Version,received,total));
         if(!manual&&!Enabled())return null;
         var plan=new UpdatePlan(disk,feed,zip);
         plan.Stage(zip);

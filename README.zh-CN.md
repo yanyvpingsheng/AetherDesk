@@ -16,13 +16,13 @@
 3. 点「下载并安装组件」。启动器从上游获取安卓工具并校验 SHA-256。头显应用功能需要开启开发者模式并允许本机 USB 调试。使用 F-Droid 目录还需要 [Java 17 或更高版本](https://adoptium.net/temurin/releases/?version=17)。
 4. 点「进入 VR 桌面」。如果 Link 菜单遮住桌面，按一次 Meta 键。扳机点按，侧握把移动和旋转屏幕，握住时拨摇杆可调远近和大小。
 
-**版本说明** · v0.1.1 为 Windows 早期版本，主要在 Quest 2 上开发。跨机器识别、中英文界面和运行中更新经过离线测试。完整公开版仍待头显端到端验证，其他型号的兼容性尚未确认。
+**版本说明** · v0.1.2 为 Windows 早期版本，主要在 Quest 2 上开发。跨机器识别、中英文界面和运行中更新经过离线测试。完整公开版仍待头显端到端验证，其他型号的兼容性尚未确认。
 
 ## 自动更新
 
 安装版和便携版会在打开启动器或 VR 桌面时检查 GitHub 正式版，运行期间每小时再检查一次。签名与内容校验通过后，兼容的功能模块、内置插件和未改动的默认场景素材会直接更新。按住扳机或拖动屏幕时会等你松手。需要替换的主程序会等相关应用自然退出，更新器不会中断 Link 或强制重启。
 
-在启动器「GitHub 更新」区域可以关掉自动检查，或点「立即检查」。从 0.1.0 升级时，把 [AetherUpdate.exe](https://github.com/yanyvpingsheng/AetherDesk/releases/latest/download/AetherUpdate.exe) 放在原版 AetherDesk.exe 旁，双击并确认一次。详见[更新与数据保留](docs/USAGE.md#updates)。
+在 VR 工具栏左侧点「更新」，可以手动检查、查看当前版本、翻阅更新说明，并查看下载百分比和已下载大小。在启动器「GitHub 更新」区域可以关掉自动检查，或点「立即检查」。从 0.1.0 升级时，把 [AetherUpdate.exe](https://github.com/yanyvpingsheng/AetherDesk/releases/latest/download/AetherUpdate.exe) 放在原版 AetherDesk.exe 旁，双击并确认一次。详见[更新与数据保留](docs/USAGE.md#updates)。
 
 ## 可以做什么
 

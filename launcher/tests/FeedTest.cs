@@ -1,5 +1,6 @@
 #if FEED_TEST
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -13,7 +14,6 @@ internal static class ReleaseKey {
 internal static class FeedTest {
     static int checks;
     static readonly BindingFlags Flags = BindingFlags.Static | BindingFlags.NonPublic;
-    static readonly MethodInfo NewVersion = typeof(Feed).GetMethod("NewVersion", Flags);
     static readonly MethodInfo AssetHost = typeof(Feed).GetMethod("AssetHost", Flags);
     static void Check(bool ok) {
         if (!ok) throw new Exception("Feed check failed: " + (checks + 1));
@@ -32,9 +32,7 @@ internal static class FeedTest {
     static string Candidate(string tag, bool draft, bool prerelease) {
         string doc = "{\"draft\":" + (draft ? "true" : "false") +
             ",\"prerelease\":" + (prerelease ? "true" : "false") + ",\"tag_name\":\"" + tag + "\"}";
-        return (string)NewVersion.Invoke(null, new object[] {
-            Encoding.UTF8.GetBytes(doc), new Version(0, 1, 9)
-        });
+        return Feed.NewVersion(Encoding.UTF8.GetBytes(doc), new Version(0, 1, 9), null);
     }
     static bool Allowed(string address) {
         return (bool)AssetHost.Invoke(null, new object[]{ new Uri(address) });
@@ -43,7 +41,53 @@ internal static class FeedTest {
         var signature = rsa.SignData(Encoding.UTF8.GetBytes(body), CryptoConfig.MapNameToOID("SHA256"));
         return Encoding.UTF8.GetBytes(body + Convert.ToBase64String(signature) + "\n");
     }
+    sealed class SlowFirstRead : MemoryStream {
+        internal SlowFirstRead() : base(new byte[17]) {}
+        public override int Read(byte[] buffer, int offset, int count) {
+            if (Position == 0) {
+                System.Threading.Thread.Sleep(410);
+                count = 3;
+            }
+            return base.Read(buffer,offset,count);
+        }
+    }
+    static void DisplayTests() {
+        string doc = "{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v0.1.2\",\"body\":\"- **新功能**　显示真实下载进度\"}";
+        string seen = null;
+        Action<string,string> notes = (version,body) => seen = version + "\n" + body;
+        Check(Feed.NewVersion(Encoding.UTF8.GetBytes(doc), new Version(0,1,2), notes) == null);
+        Check(seen == "0.1.2\n新功能 显示真实下载进度");
+        seen = null;
+        Check(Feed.NewVersion(Encoding.UTF8.GetBytes(doc),new Version(0,1,1),notes) == "0.1.2");
+        Check(seen == "0.1.2\n新功能 显示真实下载进度");
+        seen = null;
+        Check(Feed.NewVersion(Encoding.UTF8.GetBytes(doc.Replace("false","true")),new Version(0,1,1),notes) == null && seen == null);
+        string fence = new string((char)96,3);
+        Check(Feed.Notes("## Title\r\n- **保留**　中文\r\n- 保留 中文\n[Link](file://app)\n" +
+                         "Open https://github.com/now\nInstaller.exe 下载\n请下载更新.zip。\n" +
+                         "<script>\nunsafe\n</script>\n" + fence + "cs\nExample\n" + fence +
+                         "\n    Indented\n\u0060inline\u0060\nHTML <a>example</a>\n" +
+                         "Control\u0001char\nRTL\u202eoverride\n* English") == "保留 中文\nEnglish");
+        Check(Feed.Notes(null) == "" && Feed.Notes("https://example.org") == "");
+        string longNotes = "";
+        for(int i=0;i<20;i++)longNotes += i + new string('新',500) + "\n";
+        string bounded = Feed.Notes(longNotes);
+        Check(Encoding.UTF8.GetByteCount(bounded) <= 4000 && bounded.Split('\n').Length <= 12);
+        Check(bounded.StartsWith("0新") && bounded.Split('\n')[0].Length == 120);
+        string progress = "";
+        Action<long,long> report = (at,total) => progress += at + "/" + total + " ";
+        Check(Feed.ReadBody(new SlowFirstRead(),17,-1,Stopwatch.StartNew(),5000,report).Length == 17);
+        Check(progress == "3/17 17/17 ");
+        progress = "";
+        Feed.ReadBody(new MemoryStream(new byte[524288]),524288,524288,Stopwatch.StartNew(),5000,report);
+        Check(progress == "524288/524288 ");
+        Reject(() => Feed.ReadBody(new MemoryStream(new byte[8]),9,8,Stopwatch.StartNew(),5000,report));
+        Reject(() => Feed.ReadBody(new MemoryStream(new byte[8]),9,-1,Stopwatch.StartNew(),5000,report));
+        Reject(() => Feed.ReadBody(new MemoryStream(new byte[9]),8,-1,Stopwatch.StartNew(),5000,report));
+        Check(Feed.ReadBody(new MemoryStream(new byte[8]),9,8,Stopwatch.StartNew(),5000,null).Length == 8);
+    }
     static void Main() {
+        DisplayTests();
         Check(Candidate("v0.1.10",false,false) == "0.1.10");
         Check(Candidate("v0.1.9",false,false) == null);
         Check(Candidate("v0.0.15",false,false) == null);
@@ -89,7 +133,7 @@ internal static class FeedTest {
             Reject(() => Feed.Parse(data));
             Check(feed.Manifest[feed.Manifest.Length-2] != data[data.Length-2]);
         }
-        Console.WriteLine("PASS " + checks + " offline feed checks (version, hosts, signatures, payload integrity).");
+        Console.WriteLine("PASS " + checks + " offline feed checks (notes, progress, version, hosts, signatures, payload integrity).");
     }
 }
 #endif

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Reflection;
 [assembly:AssemblyTitle("AetherDesk")]
 [assembly:AssemblyProduct("AetherDesk")]
-[assembly:AssemblyVersion("0.1.1.0")]
+[assembly:AssemblyVersion("0.1.2.0")]
 
 sealed class Hub : Form {
     static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
@@ -82,7 +82,7 @@ sealed class Hub : Form {
     }
     void RefreshUpdates(){
         string local=VersionLabel(ReadSmall(VersionFile));
-        tag.Text=T("Spatial desktop","以太桌面")+"   /   OpenXR   •   "+(local==""?"0.1.1":local);
+        tag.Text=T("Spatial desktop","以太桌面")+"   /   OpenXR   •   "+(local==""?"0.1.2":local);
         bool available=File.Exists(Updater),enabled=available&&!File.Exists(UpdateOff);
         autoUpdate.Checked=enabled;
         autoUpdate.Enabled=available&&!sending;

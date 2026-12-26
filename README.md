@@ -16,13 +16,13 @@ Place each monitor where you want it. Keep a Quest app beside your editor, answe
 3. Select **Download & prepare** for Android tools. The hub verifies upstream downloads against pinned SHA-256 values. Enable developer mode and authorize USB debugging on the headset for Quest app features. F-Droid needs [Java 17+](https://adoptium.net/temurin/releases/?version=17).
 4. Choose **Start VR desktop**. Close the Link overlay with the Meta button. Point and pull the trigger to click. Hold the side grip to move or rotate a panel. With grip held, use the stick for distance and size.
 
-**Release status** · v0.1.1 is an early Windows release developed on Quest 2. Device detection, the bilingual UI and in-session updates were tested offline. The complete public build has not been validated end to end on a headset. Compatibility with other headsets is unconfirmed.
+**Release status** · v0.1.2 is an early Windows release developed on Quest 2. Device detection, the bilingual UI and in-session updates were tested offline. The complete public build has not been validated end to end on a headset. Compatibility with other headsets is unconfirmed.
 
 ## Automatic updates
 
 The installed and portable editions check GitHub Releases at launch and hourly during use. Compatibility and signature checks run before publishing live feature modules, bundled plugins and unmodified stock art. Finish dragging or taking a screenshot and release the controllers to let the desktop switch code. Changes to the host wait until the affected apps exit. The updater never forces a restart or disconnects Link.
 
-In the hub, use **GitHub updates** to turn off automatic checks or select **Check now**. To upgrade 0.1.0 once, place [AetherUpdate.exe](https://github.com/yanyvpingsheng/AetherDesk/releases/latest/download/AetherUpdate.exe) beside the original AetherDesk.exe and double-click it. See [updates and local data](docs/USAGE.md#updates).
+Select **Updates** on the left of the VR toolbar to check for a release, read its notes and follow the download in MiB and percent. In the hub, use **GitHub updates** to turn off automatic checks or select **Check now**. To upgrade 0.1.0 once, place [AetherUpdate.exe](https://github.com/yanyvpingsheng/AetherDesk/releases/latest/download/AetherUpdate.exe) beside the original AetherDesk.exe and double-click it. See [updates and local data](docs/USAGE.md#updates).
 
 ## Inside the workspace
 

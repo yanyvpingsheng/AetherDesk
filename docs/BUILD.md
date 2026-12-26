@@ -46,7 +46,7 @@ The test suite uses synthetic input, fake Android devices, D3D11 WARP and tempor
 
 ## GitHub Releases / 自动更新发布
 
-The release client checks the [latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `yanyvpingsheng/AetherDesk`. The update channel requires a canonical tag such as `v0.1.1`. A local build starts with automatic checks disabled. Builds made with a different signing key cannot consume official updates.
+The release client checks the [latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `yanyvpingsheng/AetherDesk`. The update channel requires a canonical tag such as `v0.1.2`. A local build starts with automatic checks disabled. Builds made with a different signing key cannot consume official updates.
 
 正式发布的安装版和便携版默认检查更新。本地源码构建默认关闭 GitHub 自动检查。自建版本只信任本地签名，不能接受官方签名的更新。维护发布渠道时，请保管首次构建时使用的签名密钥，禁止提交密钥目录。兼容性变动必须同步递增相应的模块接口版本。
 
@@ -54,7 +54,7 @@ For a full release, update the version in Build.ps1, Setup.cs, Hub.cs and Update
 
 ```powershell
 .\work\vr\compile.cmd hot
-.\scripts\Package.ps1 -HotVersion 0.1.2
+.\scripts\Package.ps1 -HotVersion 0.1.3
 .\scripts\UpdateTest.ps1
 .\scripts\LiveUpdateTest.ps1
 ```
@@ -64,3 +64,10 @@ For a full release, update the version in Build.ps1, Setup.cs, Hub.cs and Update
 Upload the four files named in `dist/SHA256SUMS.txt` and that checksum file to a **draft** release. Verify all five assets before marking it latest. Keep the ZIP name and bytes intact. Its exact digest, size, version and compatibility fingerprint are signed in `AetherDesk-update.txt`. The client also verifies each module signature. Publish a higher version for a correction. Keep the original signing identity across releases.
 
 先创建 GitHub 草稿版本，上传校验表中列出的四个文件及校验表本身，核对后再发布为最新正式版。请勿改名或重压缩 ZIP。更新器会重新核对版本、大小、摘要、兼容性及模块签名。更新文件清单由 `launcher/UpdatePlan.cs` 限定，改变打包结构前需先发布支持新格式的客户端。
+
+
+## VR update panel / 头显更新面板
+
+The VR panel reads small UTF-8 files beside the app only while open. The worker writes the installed version to `version.txt` and the current state and target version to the first two lines of `.updates/status.txt`. While downloading, the next two lines are bytes received and expected. A two-line status from an older worker has no percentage. `.updates/notes.txt` stores the release version followed by a bounded plain-text summary. A manual check launches the same local updater with `--check`. No HTTP calls run on the render thread.
+
+发布说明请优先使用简短的中文和英文条目。更新面板仅展示 GitHub 正式版正文的纯文本摘要，会过滤链接、代码和下载文件等内容。说明可以独立修改，不参与更新的签名验证或执行。更新器仍然使用签名清单核对版本、大小、兼容性标识和文件摘要。
