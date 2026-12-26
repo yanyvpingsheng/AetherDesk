@@ -7,7 +7,7 @@ cbuffer Scene:register(b0){
     float4 eye;                  // seat-relative xyz, animation time
     float4 lens;                 // asymmetric projection, scale and offset
     float4 vp;                   // reciprocal size, sRGB flag, seed offset
-    uint4 mode;                  // sky, weather, city density, seed
+    uint4 mode;                  // sky, weather, theme, seed
     float4 film;                  // exposure, contrast, saturation, fog
     float4 tint;                  // red, green, blue, emissive strength
     float4 optics;                // key light, reflection, texture blend, repeats/metre
@@ -169,7 +169,7 @@ float4 skyPS(Projection i):SV_TARGET{
     float3 c=atmosphere(d,sun,h,spread);
     if(h<.252)c=skyline(c,d,h,spread);
     if(water){
-        if(mode.z!=0){
+        if(mode.z==3){
             float4 reflected=mirror.SampleLevel(clampEdge,i.pos.xy*vp.xy+ripple*float2(.011,.024),0);
             c=c*(1.-reflected.a)+reflected.rgb;
         }
@@ -189,22 +189,45 @@ float4 skyPS(Projection i):SV_TARGET{
     return float4(outRGB(c+grainy*.0034),1);
 }
 
+)HLSL" R"HLSL(
 struct Building {float3 p:POSITION;float3 n:NORMAL;float3 c:COLOR;float glow:TEXCOORD;};
 float3 projectSun(float3 p){
     float3 sun=source(),axis=normalize(cross(sun,float3(0,1,0)));
     float3 v=p*shadow.x;
     return float3(dot(v,axis),dot(v,cross(axis,sun)),.5+.49*dot(v,sun));
 }
-float4 shadowVS(Building b):SV_POSITION{return float4(projectSun(b.p),1);}
+float4 shadowVS(Building b):SV_POSITION{
+    // Planets move independently; keep them out of the static sun cache.
+    return b.glow<=-20.?float4(0,0,-1,1):float4(projectSun(b.p),1);
+}
+// The library's four planets follow the same elliptical tracks as the
+// inlaid brass orbits, with periods increasing towards the outer ring.
+void movePlanet(inout Building b){
+    float id=-20.-b.glow;
+    float angle=.541;
+    float3 x=float3(cos(angle),0.,sin(angle)),z=float3(-x.z,0.,x.x);
+    float3 axis=normalize(float3(0.,1.,0.)+.401*x+.091*z);
+    float3 eq=normalize(cross(axis,z)),back=cross(eq,axis);
+    float a=1.743*id+.38, r=.372+id*.12;
+    float3 v=normalize(axis*sin(a)+back*cos(a)),l=normalize(eq+axis*(id*.22-.34));
+    float theta=a+eye.w*.047*pow(.372/r,1.5);
+    b.p+=r*(l*(sin(theta)-sin(a))+v*(cos(theta)-cos(a)));
+    b.glow=id==2.?.39:-4.;
+}
 struct Surface {
     float4 pos:SV_POSITION;float4 rgb:COLOR;float3 world:TEXCOORD0;float3 normal:TEXCOORD1;
-    float4 shade:TEXCOORD2;float waterline:SV_ClipDistance0;
+    float4 shade:TEXCOORD2;nointerpolation float material:TEXCOORD3;float waterline:SV_ClipDistance0;
 };
 Surface shade(Building b,bool reflected){
     Surface o;
+    if(b.glow<=-20.)movePlanet(b);
     float3 p=b.p,n=b.n;
-    o.waterline=mode.x?p.y+1.65:1.;
-    if(reflected)p.y=-3.30-p.y;
+    o.material=max(0.,-b.glow);
+    b.glow=saturate(b.glow);
+    bool road=mode.z==1||mode.z==2;
+    float surface=road?-1.386:-1.65;
+    o.waterline=reflected?p.y-surface-(road?.085:0.):(mode.x?p.y+1.65:1.);
+    if(reflected)p.y=2.*surface-p.y;
     o.pos=project(camera(p));
     float light=saturate(dot(n,source()))*optics.x;
     float sky=.5+.5*n.y;
@@ -212,8 +235,15 @@ Surface shade(Building b,bool reflected){
     if(mode.x==1)lit=b.c*(float3(.586,.661,.747)+sky*.13+light*float3(.44,.382,.313));
     else if(mode.x==2)lit=b.c*(float3(.386,.317,.459)+sky*.144+light*float3(.635,.323,.157));
     else lit=b.c*(float3(.13,.169,.253)+sky*.066+light*float3(.119,.151,.193));
-    float3 color=lerp(lit,b.c*tint.w,saturate(b.glow));
+    // Bounce from the plaster facades, forest canopy and brass dome.
+    float indoors=mode.z==4?1.:0.;
+    if(indoors)lit=lerp(lit,b.c*float3(.49,.37,.29),mode.x==1?.23:.45);
+    if(road&&mode.x==3)lit+=b.c*float3(.053,.054,.078);
+    if(mode.z==3&&mode.x==1)lit*=float3(1.,1.04,.99);
+    float3 color=lerp(lit,b.c*tint.w,b.glow);
     float hazeAmount=film.w*(mode.y==1?.0105:mode.y==2?.0088:mode.x==3?.0032:.0041);
+    if(mode.z==3)hazeAmount*=2.5;
+    if(road)hazeAmount*=1.9;
     float fog=1.-exp2(-hazeAmount*max(0.,length(b.p-eye.xyz)-3.));
     o.rgb=float4(lerp(color,haze(),fog*(1.-.45*b.glow)),1.-saturate(b.glow));
     o.world=b.p;o.normal=n;
@@ -224,7 +254,91 @@ Surface shade(Building b,bool reflected){
 }
 Surface buildingVS(Building v){return shade(v,false);}
 Surface reflectionVS(Building v){return shade(v,true);}
-float3 projected(Surface i){
+// Deterministic metre-scale relief. Reduce high frequencies as a surface
+// recedes to keep oblique floors and fine wood grain stable in stereo.
+float3 materialDetail(Surface i,float3 c,bool mirrored){
+    float3 p=i.world,n=i.normal;
+    float3 side=abs(n);
+    float2 uv=side.y>.68?p.xz:side.x>side.z?p.zy:p.xy;
+    float3 V=normalize(eye.xyz-p);
+    float radius=length(eye.xyz-p);
+    float mat=i.material;
+    float detail=saturate(1.-radius*.022);
+    float2 xy=uv*.042;
+    // Fade bands when the projected pixel footprint exceeds a grain.
+    float2 footprint=fwidth(uv);
+    float span=max(footprint.x,footprint.y);
+    float4 coarse=lerp(noise(xy),.5,smoothstep(.065,.19,span));
+    float4 fine=lerp(noise(xy*4.87),.5,smoothstep(.012,.037,span));
+    float micro=(fine.x-.5)*detail;
+    float ridged=(coarse.x-.5)*.44+(fine.z-.5)*detail*.52;
+    float3 albedo=1;
+    float3 spec=0;
+    float nV=abs(dot(V,n));
+    float edge=(1.-nV)*(1.-nV);
+    if(mat==1.||mat==8.){
+        float vein=smoothstep(.42,.47,coarse.g+.11*fine.b)-smoothstep(.47,.55,coarse.g+.11*fine.b);
+        albedo=1.+ridged*.22+micro*.19-vein*.065*detail;
+        if(mat==8.&&!mirrored&&mode.x>0&&side.y>.85){
+            float wet=mode.y==1?.67:mode.y==2?.08:.31;
+            float2 off=(coarse.xy-.5)*float2(.004,.011)+(fine.zw-.5)*float2(.003,.008);
+            float2 pick=i.pos.xy*vp.xy+off;
+            float4 m=mirror.SampleLevel(clampEdge,pick,0);
+            float3 glaze=m.rgb+float3(.11,.19,.31)*(1.-m.a);
+            float f=wet*(.18+.98*edge+.35*coarse.b)*optics.y;
+            spec=glaze*saturate(f);
+            albedo*=1.-.72*saturate(f);
+        }
+    }else if(mat==2.){
+        float2 u=float2(uv.x,uv.y*.08);
+        if(side.y>.66)u=uv*float2(.085,1.);
+        float2 warp=noise(u*.078+coarse.x*.003).xy;
+        float2 grainStep=footprint*(side.y>.66?float2(.085,1.):float2(1.,.08));
+        float fibers=lerp(noise(u*.71+warp*.008).y,.5,smoothstep(.003,.010,max(grainStep.x,grainStep.y)));
+        albedo=1.+(warp.y-.5)*.19+(fibers-.5)*.25*detail+micro*.08;
+    }else if(mat==3.)albedo=1.+.08*ridged+.14*micro;
+    else if(mat==4.||mat==9.){
+        float3 R=reflect(-V,n);
+        float stripe=smoothstep(-.16,.115,R.y)*(1.-smoothstep(.12,.84,R.y));
+        float shiny=pow(saturate(dot(R,source())),41.);
+        albedo=1.+.12*micro;
+        spec=(float3(.11,.16,.24)*(stripe*.62+edge*.64)+shiny*float3(.54,.47,.33))*(mat==9.?1.15:.8);
+    }else if(mat==5.||mat==10.){
+        float k=coarse.g*.41+fine.y*.28+noise(uv*.008).b*.31;
+        albedo=lerp(float3(.67,.78,.71),float3(1.24,1.24,1.03),k)+.14*micro;
+        if(mat==5.&&mode.x!=3)
+            spec=float3(.12,.135,.032)*pow(saturate(dot(-V,source())),4.)*(.36+.54*coarse.r);
+    }else if(mat==6.)albedo=1.+.23*ridged+.09*micro;
+    else if(mat==7.)albedo=1.+micro*.22;
+    else if(mat==11.){
+        float speck=smoothstep(.48,.89,fine.z+.21*coarse.x);
+        albedo=float3(1.17,1.04,1.12)*(.86+.22*coarse.g+.28*speck);
+        spec=float3(.93,.42,.56)*(.098+.23*speck+.16*micro)*detail;
+    }else albedo=1.+micro*.055;
+    float3 light=0;
+    if(mode.z==1||mode.z==2){
+        float2 lampXZ=float2(abs(p.x)-4.22,abs(frac(p.z/6.4+.5)-.5)*6.4-1.10);
+        float d2=dot(lampXZ,lampXZ)+(p.y-.81)*(p.y-.81);
+        float bounce=exp2(-.40*d2)+.7*exp2(-.098*d2);
+        light=float3(1.,.435,.165)*bounce*(mode.x==1?.11:.49);
+        light+=float3(.25,.073,.021)*exp2(-.72*abs(p.y-.26)-.38*abs(abs(p.x)-5.15));
+    }else if(mode.z==4){
+        float3 a=float3(abs(p.x)-3.29,p.y+.09,abs(p.z)-1.9);
+        float3 b=p-float3(2.53,.18,-4.21);
+        float2 u=float2(length(p.xz)-5.6,p.y-2.15);
+        float e=.73*exp2(-.6*dot(a,a))+.56*exp2(-.245*dot(u,u))+.16;
+        light=float3(1,.595,.287)*e+float3(.13,.55,.78)*exp2(-.40*dot(b,b));
+        if(p.y>2.)light+=float3(.033,.072,.14);
+    }else if(mode.z==3){
+        float3 a=p-float3(-2.65,-.28,-2.45),b=p-float3(2.3,-.38,1.2);
+        float3 l=p-float3(-5.,.3,-9.85),r=p-float3(6.3,.3,-8.3);
+        light=float3(1,.48,.21)*(mode.x==1?.11:.70)*exp2(-.65*min(min(dot(a,a),dot(b,b)),min(dot(l,l),dot(r,r))));
+    }
+    float3 bounceTint=sqrt(max(c,.001));
+    c+=light*(.18+bounceTint*.89)*i.rgb.a*tint.w;
+    return c*albedo+spec*i.rgb.a;
+}
+float3 projected(Surface i,bool mirrored){
     float3 color=i.rgb.xyz;
     if(mode.x){
         float lit=lightDepth.SampleCmpLevelZero(compareDepth,i.shade.xy,i.shade.z);
@@ -241,10 +355,11 @@ float3 projected(Surface i){
         [branch]if(a.z>.001)t+=a.z*diffuse.SampleGrad(materialFilter,float2(p.x,-p.y),float2(dx.x,-dx.y),float2(dy.x,-dy.y));
         color*=lerp(float3(1,1,1),2.*t.rgb,saturate(t.a*optics.z*i.rgb.a));
     }
+    if(mode.z!=0)color=materialDetail(i,color,mirrored);
     return color;
 }
-float4 buildingPS(Surface i):SV_TARGET{return float4(outRGB(projected(i)),1);}
-float4 reflectionPS(Surface i):SV_TARGET{return float4(projected(i),1);}
+float4 buildingPS(Surface i):SV_TARGET{return float4(outRGB(projected(i,false)),1);}
+float4 reflectionPS(Surface i):SV_TARGET{return float4(projected(i,true),1);}
 
 struct Drop{float4 pos:SV_POSITION;float2 uv:TEXCOORD0;float fade:TEXCOORD1;};
 float random01(uint n){
@@ -266,7 +381,20 @@ Drop dropsVS(uint corner:SV_VertexID,uint id:SV_InstanceID){
     float dist=length(v);
     float pixelWidth=max(-v.z,.05)*vp.y/lens.y;
     float2 uv=float2(corner&1,corner>>1)*2.-1.;
-    if(snow){
+    if(mode.y==0){
+        float t=eye.w,phase=r.z*38.;
+        height=frac(r.y-t*(.028+r.w*.024))*5.65;
+        p=float3((r.x-.5)*8.4+.52*sin(t*.54+phase)+.28*cos(t*1.18+phase),
+                 height-1.37,(r.z-.5)*23.+.51*sin(t*.8+phase));
+        v=camera(p);dist=length(v);
+        float turn=phase+t*(.88+.65*r.w),sn=sin(turn),cs=cos(turn);
+        float2 corners=uv*float2(.66,.8+.2*cos(turn*1.7));
+        v.xy+=float2(corners.x*cs-corners.y*sn,corners.x*sn+corners.y*cs)*(.014+.011*r.w);
+        Drop petal;petal.pos=project(v);petal.uv=uv;
+        petal.fade=smoothstep(.0,.45,height)*(1.-smoothstep(4.75,5.6,height))*
+                   smoothstep(1.3,2.4,dist)*(1.-smoothstep(7.,12.,dist))*(.31+.38*r.w);
+        return petal;
+    }else if(snow){
         float halfWidth=.008+.011*r.w;
         v.xy+=uv*max(halfWidth,1.8*pixelWidth);
     }else{
@@ -282,11 +410,95 @@ Drop dropsVS(uint corner:SV_VertexID,uint id:SV_InstanceID){
     return o;
 }
 float4 dropsPS(Drop i):SV_TARGET{
+    if(mode.y==0){
+        float2 p=i.uv;p.x*=1.-.25*p.y;
+        float opacity=1.-smoothstep(.4,1.,dot(p,p));
+        return float4(outRGB(lerp(float3(.97,.41,.55),float3(1.,.9,.78),saturate(.5+.5*p.y))),i.fade*opacity);
+    }
     bool snow=mode.y==2;
     float v=dot(i.uv,i.uv);
     float alpha=snow?(.41*(1-smoothstep(.12,.97,v))+.59*(1-smoothstep(.02,.44,v))):
          .51*(1.-abs(i.uv.x))*(1.-i.uv.y*i.uv.y);
     return float4(outRGB(snow?float3(.952,.979,1.):float3(.758,.871,.981)),i.fade*alpha);
+}
+)HLSL" R"HLSL(
+Texture2D<float4> ldr:register(t5);
+Texture2D<float> zBuffer:register(t6);
+Texture2D<float4> bright:register(t7);
+float3 sceneColor(float2 q){return ldr.SampleLevel(clampEdge,q,0).rgb;}
+float key(float3 c){return dot(c,float3(.30,.58,.12));}
+float3 emit(float2 uv){
+    float3 c=sceneColor(uv);
+    float peak=max(max(c.r,c.g),c.b);
+    return c*smoothstep(.64,.98,peak)*smoothstep(.2,.82,key(c));
+}
+float4 glarePS(Projection i):SV_TARGET{
+    float2 uv=i.pos.xy*4.*vp.xy;
+    float3 g=0;
+    [unroll] for(int a=-2;a<=2;++a)
+        [unroll] for(int b=-2;b<=2;++b){
+            float2 o=float2(a,b);
+            g+=emit(uv+vp.xy*o*2.)*exp2(-.50*dot(o,o));
+        }
+    return float4(g*.116,1);
+}
+float eyeDepth(int2 pixel){
+    int2 dims=int2(round(1./vp.xy));
+    float z=zBuffer.Load(int3(clamp(pixel,0,dims-1),0));
+    return .035/(z+.035/260.);
+}
+// Opposed depth samples cancel the slope of planar walls. Limit the reach
+// in view space so foreground objects cannot cast halos across a valley.
+float cavity(float dz,float span){
+    return dz*rsqrt(span*span+dz*dz)*saturate(1.-abs(dz)*1.35);
+}
+float contact(int2 xy){
+    float z=eyeDepth(xy);
+    if(z>48.)return 1.;
+    float stepM=2.*vp.y*z/lens.y;
+    float radius=clamp(.28/stepM,2.,46.);
+    float occ=0;
+    [unroll]for(int k=0;k<8;k++){
+        float a=k*1.1999816;
+        float r=1.+radius*(float(k)*k/55.+.04);
+        int2 delta=int2(round(float2(cos(a),sin(a))*r));
+        float span=max(.004,r*stepM);
+        float da=z-eyeDepth(xy+delta),db=z-eyeDepth(xy-delta);
+        float valley=cavity(da,span)+cavity(db,span);
+        occ+=saturate(valley-.053);
+    }
+    return 1.-.093*occ;
+}
+float3 antialias(float2 uv){
+    float2 d=vp.xy;
+    float3 center=sceneColor(uv);
+    float lt=key(sceneColor(uv-d)),rt=key(sceneColor(uv+float2(d.x,-d.y)));
+    float lb=key(sceneColor(uv+float2(-d.x,d.y))),rb=key(sceneColor(uv+d));
+    float high=max(max(lt,lb),max(rt,rb)),low=min(min(lt,lb),min(rt,rb));
+    if(high-low<.058)return center;
+    float2 edge=float2(-(lt+rt-lb-rb),lt+lb-rt-rb);
+    float2 dir=clamp(edge/(min(abs(edge.x),abs(edge.y))+.096),-5.,5.)*d;
+    float3 candidate=.5*(sceneColor(uv-dir/6.)+sceneColor(uv+dir/6.));
+    float3 extended=candidate*.5+.25*(sceneColor(uv-dir*.5)+sceneColor(uv+dir*.5));
+    float l=key(extended);
+    return lerp(center,l>high||l<low?candidate:extended,.85);
+}
+float3 halo(float2 p){return bright.SampleLevel(clampEdge,p,0).rgb;}
+float4 finishPS(Projection i):SV_TARGET{
+    float2 uv=i.pos.xy*vp.xy;
+    float3 c=antialias(uv);
+    float3 g=halo(uv)*.20;
+    [unroll]for(int j=0;j<12;j++){
+        float a=j*2.39996;
+        float2 step=vp.xy*(4.+.12*j*j)*float2(cos(a),sin(a));
+        g+=halo(uv+step)*.06666667;
+    }
+    float shade=contact(int2(i.pos.xy));
+    c*=lerp(shade,1.,smoothstep(.48,.93,key(c)));
+    float amount=mode.z==3?.12:mode.x==1?.13:mode.z==4?.36:.42;
+    c+=tint.w*g*amount*(1.-c*.51);
+    c=saturate((c-.33)*1.075+.33);
+    return float4(shadow.z>.5?max(c/12.92,c*(c*(c*.305306011+.682171111)+.012522878)):c,1.);
 }
 )HLSL";
 }

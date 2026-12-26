@@ -12,7 +12,7 @@ internal static class AdbTools {
         if(!Regex.IsMatch(path,@"\A[A-Za-z]:[\\/]")||path.IndexOf('"')>=0)return "";
         return path;
     }
-    static string Resolve(){
+    internal static string Resolve(){
         var custom=Environment.GetEnvironmentVariable("AETHERDESK_ADB");
         if(!String.IsNullOrWhiteSpace(custom))return Absolute(custom);
         var root=new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);

@@ -2,9 +2,17 @@
 
 ## Start / 启动
 
-Install Meta Quest Link on a Windows 10/11 x64 PC with an OpenXR-capable graphics driver and the Microsoft Visual C++ x64 runtime. Use a data-capable USB cable and one authorized Quest. Select wired Link on the headset. On the PC, run AetherHub.exe, choose your language, prepare the Android tools and start the desktop. Language changes apply when you next open the desktop or phone assistant. Close the Link menu with the Meta button.
+Install Meta Quest Link on a Windows 10/11 x64 PC with an OpenXR-capable graphics driver and the Microsoft Visual C++ x64 runtime. Use a data-capable USB cable and one authorized Quest. Select wired Link on the headset. On the PC, open **`AetherHub.exe`**, choose your language, prepare the Android tools and start VR from **Overview**. Reopen the VR desktop to apply a new language. Close the Link menu with the Meta button.
 
-在 Windows 10/11 x64 上安装 Meta Quest Link 和微软 Visual C++ x64 运行库，使用支持数据传输的 USB 线接入一台 Quest。头显选择有线 Link，电脑打开 AetherHub.exe，选择语言，安装安卓组件并进入桌面。语言在下次打开桌面或手机助手时生效。若原生菜单挡住视野，按 Meta 键收起。
+在 Windows 10/11 x64 上安装 Meta Quest Link 和微软 Visual C++ x64 运行库，使用支持数据传输的 USB 线接入一台 Quest。头显选择有线 Link，电脑打开 **`AetherHub.exe`**，选择语言，安装安卓组件，然后从「总览」进入 VR 桌面。切换语言后，下次打开 VR 桌面时生效。若原生菜单挡住视野，按 Meta 键收起。
+
+| Launcher sidebar / 启动器左栏 | What you can do / 常用操作 |
+| --- | --- |
+| Overview / 总览 | Start or stop VR and see the current scene. 启动或退出 VR，查看当前[场景](SCENES.md)。 |
+| Screenshots / 截图相册 | Preview local captures and browse with ← →. **Open original** uses the default image viewer. **Show in folder** selects the file in Explorer. 在启动器内查看截图，用 ← → 切换。「打开原图」调用默认看图程序，「打开所在位置」会在资源管理器中选中这张截图。 |
+| Android phone / 安卓手机 | Pair and select a phone without leaving the launcher. 在启动器内配对手机并确认投屏。 |
+| [Desktop plugins / 桌面插件](DESKTOP-MODS.md) | Open **Scene switcher** to change VR scenes from the PC. You can also pin your own JSON pages to Overview. 打开「场景切换器」即可从电脑端切换 VR 场景。自制的 JSON 页面也可固定到总览。 |
+| Updates & tools / 更新与工具 | Check GitHub for releases, read release notes, change automatic updates or verify the Android tools. 手动检查更新、阅读版本说明、设置自动更新或校验安卓组件。 |
 
 For Quest app features, enable developer mode and approve this computer for USB debugging on the primary headset account. Multiple authorized headsets are ambiguous. Disconnect extras before starting. App labels default to the last package component. An optional Link工具/VR/labels.txt can supply one label per line, e.g. `- Reader org.example.reader`.
 
@@ -27,13 +35,13 @@ The nearest panel gets the pointer. To reach a panel behind it, grab an exposed 
 
 ## Android phone / 手机
 
-Connect an Android 11+ phone and the PC to the same trusted LAN. Ethernet for the PC and Wi-Fi for the phone work together. Open Connect phone. On the phone, open Developer options → Wireless debugging → Pair device with QR code. Scan the PC code and verify the identity in the confirmation dialog. A local six-digit code is also supported. Keep codes private. The pairing and connection ports differ. If the second service is missing, toggle wireless debugging off and back on. Guest Wi-Fi and client isolation may prevent discovery.
+Connect an Android 11+ phone and the PC to the same trusted LAN. Ethernet for the PC and Wi-Fi for the phone work together. Open **Android phone** in the launcher or run the standalone `AetherPhone.exe`. On the phone, open Developer options → Wireless debugging → Pair device with QR code. Scan the PC code and verify the identity in the confirmation dialog. A local six-digit code is also supported. Keep codes private. The pairing and connection ports differ. If the second service is missing, toggle wireless debugging off and back on. Guest Wi-Fi and client isolation may prevent discovery.
 
-安卓 11 及以上手机和电脑连入同一可信局域网。电脑可接网线。打开「连接安卓手机」，在手机「开发者选项 → 无线调试 → 使用二维码配对设备」扫描电脑上的码。核对设备后确认投屏，也可在本机输入临时六位码。配对与连接使用不同端口，配对成功却没有设备时，可关掉再打开无线调试。访客网络或设备隔离可能阻碍自动发现。
+安卓 11 及以上手机和电脑连入同一可信局域网。电脑可接网线。打开启动器的「安卓手机」页，或单独运行 `AetherPhone.exe`。在手机「开发者选项 → 无线调试 → 使用二维码配对设备」扫描电脑上的码。核对设备后确认投屏，也可在本机输入临时六位码。配对与连接使用不同端口，配对成功却没有设备时，可关掉再打开无线调试。访客网络或设备隔离可能阻碍自动发现。
 
-Look to your right, about 70° from center in the default layout. The phone panel follows orientation. It sends touch events, without audio or clipboard sync. Close the assistant to keep the selection. Stop casting to forget the selection. To revoke the PC's debugging access, forget it on the phone too. Some protected screens may appear blank.
+Leaving the phone page pauses discovery and clears temporary codes. It keeps your casting selection, as does closing the standalone helper. In VR, look about 70° to your right in the default layout. The phone panel follows orientation. It sends touch events, without audio or clipboard sync. Choose **Stop casting** to forget the selection. To revoke the PC's debugging access, forget it on the phone too. Some protected screens may appear blank.
 
-手机屏初始在正前方偏右约 70°，跟随手机横竖屏。支持触控，不同步声音或剪贴板。关闭助手会保留投屏目标，「停止投屏」可清除选择。要撤销电脑调试授权，还需在手机上忘记这台电脑。受保护的画面可能显示为空白。
+离开手机页会暂停自动发现并清空临时配对码和二维码。切页或关闭独立助手都会保留投屏目标。手机屏初始在正前方偏右约 70°，跟随手机横竖屏。支持触控，不同步声音或剪贴板。「停止投屏」可清除选择。要撤销电脑调试授权，还需在手机上忘记这台电脑。受保护的画面可能显示为空白。
 
 ## Quest apps, capture and power / 应用、截图和供电
 
@@ -55,9 +63,9 @@ Release notes are display-only excerpts of the latest GitHub release. Offline, t
 
 更新说明取自 GitHub 正式版正文，仅供阅读。断网时可能显示上次缓存的内容。首次从 0.1.1 升级时，面板可以先热加载，但旧更新器还不能提供更新说明和精确进度。正常退出一次完成升级后即可显示。
 
-Release builds check yanyvpingsheng/AetherDesk on GitHub at startup and once an hour while the hub or VR desktop is open. Checks use the public latest stable release, without a personal access token. GitHub receives ordinary HTTPS requests. The updater sends no pairing information, screen contents or diagnostics. The update switch is independent of the Android tools button.
+Release builds check yanyvpingsheng/AetherDesk on GitHub at startup and once an hour while the hub or VR desktop is open. Checks use the public latest stable release, without a personal access token. GitHub receives ordinary HTTPS requests. The updater sends no pairing information, screen contents or diagnostics. In **Updates & tools**, turning off automatic checks leaves manual checks available and keeps verified downloads queued for installation. The update switch is independent of the Android tools button.
 
-发布版会在启动时及启动器或 VR 桌面打开期间每小时检查一次 GitHub 正式版本，跳过预发布。无需 GitHub 登录。更新器只发起普通 HTTPS 请求，不上传设备身份、屏幕或日志。启动器底部的「GitHub 更新」可关闭自动检查，手动「立即检查」仍可用。关闭开关不会取消已下载且已验证的更新。
+发布版会在启动时及启动器或 VR 桌面打开期间每小时检查一次 GitHub 正式版本，跳过预发布。无需 GitHub 登录。更新器只发起普通 HTTPS 请求，不上传设备身份、屏幕或日志。可在启动器左侧的「更新与工具」关闭自动检查，手动检查仍可用。关闭开关不会取消已下载且已验证的更新。
 
 The download is a complete release ZIP. The updater checks a signed manifest, the ZIP digest and each module signature. Compatible live components load independently of the remaining files. If an update is pending, close the desktop and hub at your convenience. Close the phone helper if it needs replacing. A running Quest app can keep its Android host alive. To finish that update, save your work and exit the Quest app from the sidebar. Never force-stop an app for the updater.
 
@@ -69,9 +77,9 @@ For the first upgrade from the public 0.1.0 release, close the apps and download
 
 ## Setup and privacy / 安装与隐私
 
-If first-run downloads fail, retry Verify tools. To see the full error, open PowerShell in the installation directory and run `.\scripts\Dependencies.ps1 -Runtime -Destination .`. The script restores missing files from pinned upstream packages. The Android tools are installed locally. Downloaded archives are cached in `%LOCALAPPDATA%\AetherDesk\Cache`.
+If first-run downloads fail, select **Updates & tools → Verify tools**. To see the full error, open PowerShell in the installation directory and run `.\scripts\Dependencies.ps1 -Runtime -Destination .`. The script restores missing files from pinned upstream packages. The Android tools are installed locally. Downloaded archives are cached in `%LOCALAPPDATA%\AetherDesk\Cache`.
 
-如果首次下载失败，点「校验组件」重试。也可在安装目录运行上面的 PowerShell 命令查看详细错误。先核验下载包的 SHA-256，再运行其中的程序。组件压缩包会缓存到上述用户目录。
+如果首次下载失败，点「更新与工具 → 校验组件」重试。也可在安装目录运行上面的 PowerShell 命令查看详细错误。先核验下载包的 SHA-256，再运行其中的程序。组件压缩包会缓存到上述用户目录。
 
 The installer creates a Start menu shortcut and installs under `%LOCALAPPDATA%\AetherDesk\Desktop`. Portable users can choose any writable local directory. Screenshots, phone selection, app catalog, layout, logs and live state are local. Keep them private. Remove AetherDesk by stopping the desktop, backing up any presets or captures you want to keep, and removing the install folder and shortcut. ADB authorizations belong to Android and are revoked separately.
 

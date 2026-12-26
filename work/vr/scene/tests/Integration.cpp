@@ -147,6 +147,13 @@ void run(const fs::path& dir,const fs::path& modules,const std::string& variant)
     };
     swapCode(variant);swapCode(primary);
     TEST(c.sceneMenu&&same(c.scene,newConfig));
+    for(int id:{43,44,21,22}){
+        c.action(id);TEST(c.sceneDirty);
+        auto expected=c.scene;
+        TEST(wait([&]{return same(world.active()->settings,expected);}));
+        TEST(same(data::parse(data::read(dir/L"scene.ini",16384,L"ini")),expected));
+        begin();TEST(gpu.render(world,c,0)!=gpu.render(world,c,1));
+    }
     c.action(25);TEST(wait([&]{return world.original()&&!world.active()->handle;}));
     TEST(c.scene.pack.empty()&&!c.scene.enabled());
     std::printf("PASS %d checks : asset swaps, add pack, file recovery, active GPU DLL reload, reset\n",count);

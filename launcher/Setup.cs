@@ -7,10 +7,10 @@ using System.Reflection;
 using System.Windows.Forms;
 [assembly:AssemblyTitle("AetherDesk Setup")]
 [assembly:AssemblyProduct("AetherDesk")]
-[assembly:AssemblyVersion("0.1.2.0")]
+[assembly:AssemblyVersion("0.1.3.0")]
 
 static class Setup {
-    const string Version="0.1.2";
+    const string Version="0.1.3";
     static readonly bool Chinese=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh";
     static string T(string en,string zh){return Chinese?zh:en;}
     const string Title="AetherDesk  "+Version;

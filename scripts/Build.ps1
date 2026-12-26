@@ -33,7 +33,7 @@ try {
     . .\hot\Signing.ps1
     Initialize-DeskSigner
     . "$PSScriptRoot\UpdateAssets.ps1"
-    New-UpdateInputs -Destination $out -Version '0.1.2'
+    New-UpdateInputs -Destination $out -Version '0.1.3'
     # Keep locally signed development builds separate from the distribution channel.
     if(!(Test-Path "$out\AetherUpdate.exe") -and !(Test-Path "$out\update-off.txt")){
         [IO.File]::WriteAllText("$out\update-off.txt",'Local build')
@@ -65,11 +65,10 @@ try {
     Copy-Item -LiteralPath .\mods\ModApi.h,.\mods\Clock.cpp -Destination "$out\examples" -Force
     Copy-Item -LiteralPath "$PSScriptRoot\Dependencies.ps1" -Destination "$out\scripts" -Force
     Copy-Item -LiteralPath "$root\LICENSE" -Destination $out -Force
-    foreach($doc in @('README.md','README.zh-CN.md','THIRD_PARTY.md','docs\PLUGINS.md','docs\USAGE.md','docs\SCENES.md')){
+    foreach($doc in @('README.md','README.zh-CN.md','THIRD_PARTY.md','docs\PLUGINS.md','docs\USAGE.md','docs\SCENES.md','docs\DESKTOP-MODS.md')){
         if(Test-Path -LiteralPath "$root\$doc"){Copy-Item -LiteralPath "$root\$doc" -Destination "$out\$doc" -Force}
     }
-    Invoke-Compiler $cs @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
-        '/r:System.Windows.Forms.dll','/r:System.Drawing.dll',"/win32icon:$root\art\AetherDesk.ico","/out:$out\AetherHub.exe","$root\launcher\Hub.cs")
+    & "$PSScriptRoot\BuildHub.ps1" -Destination $out
     Invoke-Compiler $cs @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
         '/r:System.IO.Compression.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll',
         "/win32icon:$root\art\AetherDesk.ico","/out:$out\AetherUpdate.exe","$vr\hot\keys\ReleaseKey.cs",

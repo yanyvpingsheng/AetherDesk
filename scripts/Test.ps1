@@ -31,5 +31,12 @@ try {
         Assert-Run '.\scene\menutest\test.cmd'
         Assert-Run '.\mods\menutest\test.cmd'
     }
+    Assert-Run '.\scene\citytest\build.cmd'
+    Assert-Run '.\scene\citytest\overlap.cmd'
+    foreach($seed in 14,42,86,104){
+        & '.\scene\citytest\Overlap.exe' 0 $seed
+        if($LASTEXITCODE){throw "Found overlapping scenery at seed $seed"}
+    }
+    & "$PSScriptRoot\BuildHub.ps1" -Destination "$PSScriptRoot\..\cache\tested-hub" -Test
     Write-Host 'Offline suite passed.'
 } finally { $env:AETHERDESK_LANG=$language; Pop-Location }

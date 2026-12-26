@@ -37,7 +37,7 @@ class Renderer {
     std::mutex change;
     Ptr<ID3D11Buffer> params;
     Ptr<ID3D11VertexShader> skyVS,buildingVS,reflectionVS,dropsVS,shadowVS;
-    Ptr<ID3D11PixelShader> skyPS,buildingPS,reflectionPS,dropsPS;
+    Ptr<ID3D11PixelShader> skyPS,buildingPS,reflectionPS,dropsPS,glarePS,finishPS;
     Ptr<ID3D11InputLayout> layout;
     Ptr<ID3D11ShaderResourceView> noise,ridge;
     Ptr<ID3D11SamplerState> repeat,edge,filter,compare;
@@ -48,8 +48,8 @@ class Renderer {
         int w=0,h=0;
         Ptr<ID3D11DepthStencilView> z;
         Ptr<ID3D11RenderTargetView> rt;
-        Ptr<ID3D11ShaderResourceView> image;
-    } full,lake;
+        Ptr<ID3D11ShaderResourceView> image,depth;
+    } full,lake,bloom;
     static void check(HRESULT hr,const char* label){
         if(FAILED(hr))throw std::runtime_error(std::string("Scene ")+label+" "+std::to_string(hr));
     }
@@ -77,6 +77,8 @@ class Renderer {
         vs(sv,skyVS);ps(sp,skyPS);vs(bv,buildingVS);ps(bp,buildingPS);
         vs(rv,reflectionVS);ps(rp,reflectionPS);vs(dv,dropsVS);ps(dp,dropsPS);
         vs(depth,shadowVS);
+        static const Bytes gp=compile("glarePS","ps_5_0"),fp=compile("finishPS","ps_5_0");
+        ps(gp,glarePS);ps(fp,finishPS);
         D3D11_INPUT_ELEMENT_DESC elements[]={
             {"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,0,D3D11_INPUT_PER_VERTEX_DATA,0},
             {"NORMAL",0,DXGI_FORMAT_R32G32B32_FLOAT,0,12,D3D11_INPUT_PER_VERTEX_DATA,0},
@@ -127,17 +129,26 @@ class Renderer {
         if(w==old.w&&h==old.h)return;
         Targets next;next.w=w;next.h=h;
         D3D11_TEXTURE2D_DESC td{};td.Width=w;td.Height=h;
-        td.ArraySize=td.MipLevels=td.SampleDesc.Count=1;td.Format=DXGI_FORMAT_D32_FLOAT;
-        td.BindFlags=D3D11_BIND_DEPTH_STENCIL;
-        Ptr<ID3D11Texture2D> t;check(gpu->CreateTexture2D(&td,nullptr,&t),"depth image");
-        check(gpu->CreateDepthStencilView(t.Get(),nullptr,&next.z),"depth view");
-        if(reflection){
-            td.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
-            td.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;
-            check(gpu->CreateTexture2D(&td,nullptr,&t),"reflection image");
-            check(gpu->CreateRenderTargetView(t.Get(),nullptr,&next.rt),"reflection view");
-            check(gpu->CreateShaderResourceView(t.Get(),nullptr,&next.image),"reflection SRV");
+        td.ArraySize=td.MipLevels=td.SampleDesc.Count=1;td.Format=DXGI_FORMAT_R32_TYPELESS;
+        Ptr<ID3D11Texture2D> t;
+        if(&old!=&bloom){
+            td.BindFlags=D3D11_BIND_DEPTH_STENCIL|D3D11_BIND_SHADER_RESOURCE;
+            check(gpu->CreateTexture2D(&td,nullptr,&t),"depth image");
+            D3D11_DEPTH_STENCIL_VIEW_DESC z{};z.ViewDimension=D3D11_DSV_DIMENSION_TEXTURE2D;
+            z.Format=DXGI_FORMAT_D32_FLOAT;
+            check(gpu->CreateDepthStencilView(t.Get(),&z,&next.z),"depth view");
+            if(!reflection){
+                D3D11_SHADER_RESOURCE_VIEW_DESC view{};
+                view.Format=DXGI_FORMAT_R32_FLOAT;view.ViewDimension=D3D11_SRV_DIMENSION_TEXTURE2D;
+                view.Texture2D.MipLevels=1;
+                check(gpu->CreateShaderResourceView(t.Get(),&view,&next.depth),"readable depth");
+            }
         }
+        td.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.BindFlags=D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE;
+        check(gpu->CreateTexture2D(&td,nullptr,&t),"scene color");
+        check(gpu->CreateRenderTargetView(t.Get(),nullptr,&next.rt),"scene target");
+        check(gpu->CreateShaderResourceView(t.Get(),nullptr,&next.image),"scene SRV");
         old=std::move(next);
     }
 public:
@@ -238,12 +249,18 @@ public:
         if(!rt||w<1||h<1||!gpu)return;
         Geometry mesh;Material mat;
         {std::lock_guard<std::mutex> guard(change);if(opt.city||opt.model)mesh=model;mat=surface;}
-        const bool sky=opt.sky!=0,rain=opt.weather!=0,reflect=sky&&opt.city&&mesh.count;
+        const auto place=theme(opt);
+        const bool sky=opt.sky!=0,rain=opt.weather!=0&&place!=Theme::Library,
+                   reflect=sky&&opt.city&&place!=Theme::Library&&mesh.count;
+        const bool petals=sky&&!rain&&(place==Theme::Lane||place==Theme::Festival)&&mesh.count;
         if(!sky&&!rain&&!mesh.count)return;
         const auto& f=view.fov;
         float l=std::tan(f.angleLeft),r=std::tan(f.angleRight),d=std::tan(f.angleDown),u=std::tan(f.angleUp);
         if(!(r>l&&u>d))return;
+        const bool finish=sky&&opt.city&&mesh.count;
         if(mesh.count)targets(full,w,h,false);
+        if(finish)targets(bloom,(w+3)/4,(h+3)/4,true);
+        auto target=finish?full.rt.Get():rt;
         if(reflect)targets(lake,(w+3)/4,(h+3)/4,true);
         Ptr<ID3D11DeviceContext> c;gpu->GetImmediateContext(&c);
         D3D11_RENDER_TARGET_VIEW_DESC fmt{};rt->GetDesc(&fmt);
@@ -251,9 +268,9 @@ public:
                   fmt.Format==DXGI_FORMAT_B8G8R8X8_UNORM_SRGB;
         auto p=view.pose.position;
         Constants k{view.pose.orientation,{p.x,p.y,p.z,seconds},{2/(r-l),2/(u-d),-(r+l)/(r-l),-(u+d)/(u-d)},
-                    {1.f/w,1.f/h,srgb?1.f:0.f,float(hash(opt.seed)>>8)/16777216.f},
-                    {unsigned(opt.sky),unsigned(opt.weather),reflect?unsigned(opt.city):0u,opt.seed},mat.look,
-                    {1.f/mesh.radius,2.f*mesh.radius/float(mesh.size),0,0}};
+                    {1.f/w,1.f/h,srgb&&!finish?1.f:0.f,float(hash(opt.seed)>>8)/16777216.f},
+                    {unsigned(opt.sky),unsigned(opt.weather),unsigned(place),variation(opt)},mat.look,
+                    {1.f/mesh.radius,2.f*mesh.radius/float(mesh.size),srgb?1.f:0.f,0}};
         D3D11_MAPPED_SUBRESOURCE map{};
         check(c->Map(params.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&map),"constants map");
         std::memcpy(map.pData,&k,sizeof(k));c->Unmap(params.Get(),0);
@@ -286,6 +303,8 @@ public:
             }
             c->PSSetShaderResources(4,1,mesh.shadowMap.GetAddressOf());c->PSSetSamplers(3,1,compare.GetAddressOf());
         }
+        c->PSSetShaderResources(0,1,noise.GetAddressOf());
+        c->PSSetSamplers(0,1,repeat.GetAddressOf());
         if(reflect){
             // One sixteenth of the main image. Ripples conceal low-resolution
             // edges while the mirrored geometry respects each eye's parallax.
@@ -298,26 +317,43 @@ public:
         }
         viewport(w,h);
         if(sky){
-            c->OMSetRenderTargets(1,&rt,nullptr);
+            c->OMSetRenderTargets(1,&target,nullptr);
             ID3D11ShaderResourceView* images[]={noise.Get(),ridge.Get(),reflect?lake.image.Get():nullptr};
             ID3D11SamplerState* samplers[]={repeat.Get(),edge.Get()};
             c->PSSetShaderResources(0,3,images);c->PSSetSamplers(0,2,samplers);
             c->IASetInputLayout(nullptr);shadersFor(skyVS.Get(),skyPS.Get());c->Draw(3,0);
-            ID3D11ShaderResourceView* none[3]{};c->PSSetShaderResources(0,3,none);
+
         }
         if(mesh.count){
             c->ClearDepthStencilView(full.z.Get(),D3D11_CLEAR_DEPTH,0,0);
-            c->OMSetRenderTargets(1,&rt,full.z.Get());c->OMSetDepthStencilState(opaque.Get(),0);
+            c->OMSetRenderTargets(1,&target,full.z.Get());c->OMSetDepthStencilState(opaque.Get(),0);
             c->IASetInputLayout(layout.Get());shadersFor(buildingVS.Get(),buildingPS.Get());c->Draw(mesh.count,0);
             UINT zero=0;ID3D11Buffer* empty=nullptr;c->IASetVertexBuffers(0,1,&empty,&zero,&zero);
             ID3D11ShaderResourceView* clear[2]{};c->PSSetShaderResources(3,2,clear);
         }
-        if(rain){
-            if(!mesh.count)c->OMSetRenderTargets(1,&rt,nullptr);
+        ID3D11ShaderResourceView* none[3]{};c->PSSetShaderResources(0,3,none);
+        if(rain||petals){
+            if(!mesh.count)c->OMSetRenderTargets(1,&target,nullptr);
             c->OMSetDepthStencilState(transparent.Get(),0);c->OMSetBlendState(translucent.Get(),nullptr,~0u);
             c->IASetInputLayout(nullptr);c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-            shadersFor(dropsVS.Get(),dropsPS.Get());c->DrawInstanced(4,opt.weather==1?5900:3100,0,0);
+            shadersFor(dropsVS.Get(),dropsPS.Get());c->DrawInstanced(4,petals?325:opt.weather==1?5900:3100,0,0);
             c->OMSetBlendState(nullptr,nullptr,~0u);
+        }
+        if(finish){
+            // Resolve only the environment. Text, cursor, camera and desktop
+            // pixels are composed later by the host and retain their contrast.
+            c->OMSetBlendState(nullptr,nullptr,~0u);c->OMSetDepthStencilState(nullptr,0);
+            c->IASetInputLayout(nullptr);c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            viewport(bloom.w,bloom.h);
+            c->OMSetRenderTargets(1,bloom.rt.GetAddressOf(),nullptr);
+            ID3D11ShaderResourceView* inputs[]={full.image.Get(),full.depth.Get()};
+            c->PSSetShaderResources(5,2,inputs);
+            shadersFor(skyVS.Get(),glarePS.Get());c->Draw(3,0);
+            viewport(w,h);
+            c->OMSetRenderTargets(1,&rt,nullptr);
+            c->PSSetShaderResources(7,1,bloom.image.GetAddressOf());
+            shadersFor(skyVS.Get(),finishPS.Get());c->Draw(3,0);
+            c->PSSetShaderResources(5,3,none);
         }
         c->OMSetRenderTargets(0,nullptr,nullptr);c->OMSetDepthStencilState(nullptr,0);
     }

@@ -5,5 +5,5 @@ if errorlevel 1 exit /b 1
 cd /d "%~dp0"
 cl /nologo /EHsc /O2 /std:c++17 /utf-8 /MD /DNDEBUG /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE /I"..\..\xr\include" Test.cpp /Fe:SceneTest.exe /link user32.lib gdiplus.lib d3d11.lib d3dcompiler.lib
 if errorlevel 1 exit /b 1
-SceneTest.exe
+SceneTest.exe %1
 exit /b %errorlevel%

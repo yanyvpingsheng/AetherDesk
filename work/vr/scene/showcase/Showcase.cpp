@@ -71,6 +71,21 @@ struct Showcase {
         }
         save(L"study.png",board,w*2,h*4);
     }
+    void themes(int factor){
+        for(int i=1;i<=4;i++){
+            Options o;o.seed=51;
+            selectTheme(o,Theme(i));o.sky=i==3?1:3;
+            for(int j=0;j<(factor==1?2:6);++j){
+                int w=factor==1?1080:1600,h=w*9/16;
+                const float angles[]={0,-.87f,1.59f,3.15f,-.2f,.23f};
+                const float elevation[]={.08f,.055f,0,.09f,.94f,-.78f};
+                auto p=capture(w,h,o,{0,0,0},mul(yaw(angles[j]),pitch(elevation[j])),1.035f,5.f);
+                auto path=L"theme-"+std::to_wstring(i)+L"-"+std::to_wstring(j)+L".png";
+                save(path.c_str(),p,w,h);
+                wprintf(L"%s\n",path.c_str());fflush(stdout);
+            }
+        }
+    }
     void hero(int factor){
         int w=1280*factor,h=720*factor;
         Options o;o.city=2;o.sky=2;o.model=true;o.seed=384;o.pack=L"暖金";
@@ -103,12 +118,15 @@ struct Showcase {
         save(factor==1?L"proof-packs.png":L"Packs.png",board,w,h);
     }
 };
-int main(int argc,char**){
+int main(int argc,char** argv){
     if(FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)))return 1;
     Gdiplus::GdiplusStartupInput init;ULONG_PTR token=0;
     if(Gdiplus::GdiplusStartup(&token,&init,nullptr)!=Gdiplus::Ok)return 2;
     int result=0;
-    try{Showcase studio;if(argc>1)studio.study();studio.hero(argc>1?1:2);studio.triptych(argc>1?1:2);}
+    try{Showcase studio;
+        if(argc>1 && !strncmp(argv[1],"themes",6))studio.themes(!strcmp(argv[1],"themes-full")?2:1);
+        else {if(argc>1)studio.study();studio.hero(argc>1?1:2);studio.triptych(argc>1?1:2);}
+    }
     catch(const std::exception& e){puts(e.what());result=1;}
     catch(const data::Error& e){puts(data::utf8(e.text).c_str());result=1;}
     Gdiplus::GdiplusShutdown(token);CoUninitialize();return result;

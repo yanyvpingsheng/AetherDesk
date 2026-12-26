@@ -101,6 +101,13 @@ static void run(){
     command(16);command(27);CHECK(c.scene.pack==L"像素"&&c.scene.sky==3);
     command(27);CHECK(c.scene.pack.empty()&&c.scene.sky==3);
     command(27);command(25);CHECK(c.scene.pack.empty()&&!c.scene.sky);
+    command(43);CHECK(qscene::theme(c.scene)==qscene::Theme::Forest&&c.scene.sky==1);
+    save(L"forest.png");
+    command(24);CHECK(qscene::theme(c.scene)==qscene::Theme::Forest&&qscene::variation(c.scene)==43);
+    command(44);CHECK(qscene::theme(c.scene)==qscene::Theme::Library&&c.scene.sky==3);
+    save(L"library.png");
+    command(21);CHECK(qscene::theme(c.scene)==qscene::Theme::Lane&&c.scene.seed==43);
+    command(25);CHECK(!c.scene.enabled());
     c.notice(L"Windows 未接受点击，请检查窗口权限");
     save(L"warning.png",true);
     command(26);CHECK(!c.sceneMenu&&!c.quit);

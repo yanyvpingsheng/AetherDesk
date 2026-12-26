@@ -5,6 +5,8 @@
 #include <locale>
 #include <sstream>
 #include <limits>
+#include <set>
+#include <array>
 namespace qscene {
 // Standalone Wavefront geometry. No material path resolution, scripts or
 // external reads. Triangulate planar convex polygons, allow relative indices.
@@ -13,7 +15,9 @@ inline bool importObj(Mesh& mesh,const std::string& raw,const Options& o){
     if(raw.empty()||raw.size()>12*1024*1024||raw.find('\0')!=std::string::npos)return false;
     struct Point{V p,color;};
     std::vector<Point> points;
-    std::vector<unsigned> indices;
+    std::vector<unsigned> indices,polygon;
+    using Position=std::array<float,3>;
+    auto position=[&](unsigned i){const V& p=points[i].p;return Position{p.x,p.y,p.z};};
     V lo{1e7f,1e7f,1e7f},hi{-1e7f,-1e7f,-1e7f};
     size_t at=raw.compare(0,3,"\xef\xbb\xbf")==0?3:0;
     auto next=[](std::string_view& line){
@@ -48,22 +52,24 @@ inline bool importObj(Mesh& mesh,const std::string& raw,const Options& o){
             }
             points.push_back({p,c});
         }else if(k=="f"){
-            unsigned first=0,prev=0;int count=0;
+            polygon.clear();
             for(auto t=next(s);!t.empty();t=next(s)){
-                t=t.substr(0,t.find('/'));if(t.empty()||t.size()>12||count>=1024)return false;
+                t=t.substr(0,t.find('/'));if(t.empty()||t.size()>12||polygon.size()>=1024)return false;
                 int i=0;auto r=std::from_chars(t.data(),t.data()+t.size(),i);
                 if(r.ec!=std::errc()||r.ptr!=t.data()+t.size()||!i)return false;
                 if(i<0)i+=int(points.size())+1;
                 if(i<1||i>int(points.size()))return false;
-                unsigned index=unsigned(i-1);
-                if(count==0)first=index;
-                if(count>=2){
-                    if(indices.size()>=maxTris*3)return false;
-                    indices.insert(indices.end(),{first,prev,index});
-                }
-                prev=index;++count;
+                polygon.push_back(unsigned(i-1));
             }
-            if(count<3)return false;
+            if(polygon.size()<3||indices.size()/3+polygon.size()-2>maxTris)return false;
+            // Anchor each convex face at the same geometric corner even if
+            // the exporter changed indices or reversed the order of a quad.
+            auto first=std::min_element(polygon.begin(),polygon.end(),[&](unsigned a,unsigned b){
+                return position(a)<position(b);
+            });
+            std::rotate(polygon.begin(),first,polygon.end());
+            for(size_t j=2;j<polygon.size();j++)
+                indices.insert(indices.end(),{polygon[0],polygon[j-1],polygon[j]});
         }
     }
     if(indices.empty())return false;
@@ -77,11 +83,17 @@ inline bool importObj(Mesh& mesh,const std::string& raw,const Options& o){
     const V middle=(lo+hi)*.5f,center{o.x,o.y,o.z};
     const Q rotation=yaw(o.angle*PI/180.f);
     for(auto& p:points)p.p=rot(rotation,(p.p-middle)*(o.size/longest))+center;
+    // Both sides render. Keep the first triangle and its vertex colors.
+    // Compare exact post-transform positions to preserve intentional thin gaps.
+    std::set<std::array<Position,3>> faces;
     size_t begin=mesh.size();mesh.reserve(begin+indices.size());
     for(size_t i=0;i<indices.size();i+=3){
         auto& a=points[indices[i]];auto& b=points[indices[i+1]];auto& c=points[indices[i+2]];
         V n=cross(b.p-a.p,c.p-a.p);float l=len(n);
         if(l<1.e-10f)continue;n=n*(1.f/l);
+        std::array<Position,3> key={position(indices[i]),position(indices[i+1]),position(indices[i+2])};
+        std::sort(key.begin(),key.end());
+        if(!faces.insert(key).second)continue;
         mesh.push_back({a.p,n,a.color,0});mesh.push_back({b.p,n,b.color,0});mesh.push_back({c.p,n,c.color,0});
     }
     return mesh.size()>begin;

@@ -4,7 +4,7 @@
 
 namespace qscene::menu {
 enum Action {
-    Sky=13, Weather=17, City=20, Model=23, Shuffle=24, Reset=25, Close=26, Pack=27
+    Sky=13, Weather=17, City=20, Model=23, Shuffle=24, Reset=25, Close=26, Pack=27, Woods=43, Books=44
 };
 struct Button {
     int id,x,y,w;
@@ -13,14 +13,15 @@ struct Button {
 constexpr int h=82;
 // The rectangles drive both hit testing and painting at the 2048 x 312 bar resolution.
 inline constexpr Button items[]={
-    {Sky,       448, 15,157,L"原有"}, {Sky+1,   617, 15,157,L"晴昼"},
-    {Sky+2,     786, 15,157,L"落日"}, {Sky+3,   955, 15,157,L"星夜"},
-    {City,      448,111,157,L"关闭"}, {City+1,  617,111,157,L"疏朗"},
-    {City+2,    786,111,157,L"繁华"}, {Shuffle, 955,111,157,L"换一组"},
-    {Weather,  1240, 15,146,L"无"},   {Weather+1,1398,15,146,L"雨"},
-    {Weather+2,1556, 15,146,L"雪"},   {Model,   1140,111,202,L"模型"},
-    {Pack,     1354,111,348,L"光影"},
-    {Reset,    1740, 15,292,L"恢复原有"}, {Close,1740,111,292,L"关闭菜单"}
+    {Sky,       418, 15,145,L"原有"}, {Sky+1,   575, 15,145,L"晴昼"},
+    {Sky+2,     732, 15,145,L"落日"}, {Sky+3,   889, 15,145,L"星夜"},
+    {Weather,  1160, 15,128,L"无"},   {Weather+1,1300,15,128,L"雨"},
+    {Weather+2,1440, 15,128,L"雪"},   {Reset, 1594,15,218,L"恢复原有"},
+    {Close,    1824, 15,208,L"关闭菜单"},
+    {City,      418,111,114,L"关闭"}, {City+1, 544,111,182,L"灯笼街"},
+    {City+2,    738,111,165,L"祭典"}, {Woods,  915,111,198,L"山林溪谷"},
+    {Books,    1125,111,218,L"星穹书阁"}, {Shuffle,1355,111,159,L"换一组"},
+    {Model,    1526,111,190,L"模型"}, {Pack,1728,111,304,L"光影"}
 };
 inline int hit(float u,float v){
     const float x=u*deskbar::width,y=v*312;
@@ -31,11 +32,22 @@ inline bool apply(Options& o,int id,const std::vector<std::wstring>& packs){
     const auto old=o;
     if(id>=Sky&&id<Weather)o.sky=id-Sky;
     else if(id>=Weather&&id<City)o.weather=id-Weather;
-    else if(id>=City&&id<Model)o.city=id-City;
+    else if((id>=City&&id<Model)||id==Woods||id==Books){
+        auto target=id==Woods?Theme::Forest:id==Books?Theme::Library:Theme(id-City);
+        auto was=theme(o);
+        selectTheme(o,target);
+        if(target!=was){
+            if(target==Theme::Forest)o.sky=1;
+            else if(target==Theme::Library)o.sky=3;
+            else if(target!=Theme::Empty&&(!o.sky||was>=Theme::Forest))o.sky=3;
+        }
+    }
     else if(id==Model)o.model=!o.model;
     else if(id==Shuffle){
         if(!o.city)o.city=1;
-        if(++o.seed==0)o.seed=1;
+        if(theme(o)>=Theme::Forest)o.seed=(o.seed&0xfff00000u)|((o.seed+1)&0xfffffu);
+        else {if(++o.seed==0)o.seed=1;if(theme(o)>=Theme::Forest)o.seed=0xae300000u;}
+        if(!o.sky)o.sky=3;
     }else if(id==Reset){
         // The saved OBJ placement is independent of the environment.
         o.sky=o.weather=o.city=0;o.model=false;o.seed=Options{}.seed;o.pack.clear();
@@ -52,7 +64,7 @@ inline bool apply(Options& o,int id,const std::vector<std::wstring>& packs){
     return !same(old,o);
 }
 inline bool selected(const Options& o,int id){
-    return id==Sky+o.sky||id==Weather+o.weather||id==City+o.city||(id==Model&&o.model)||
+    return id==Sky+o.sky||id==Weather+o.weather||id==(theme(o)==Theme::Forest?Woods:theme(o)==Theme::Library?Books:City+o.city)||(id==Model&&o.model)||
            (id==Pack&&!o.pack.empty());
 }
 
@@ -94,11 +106,32 @@ inline void thumbnail(Graphics& g,const Options& o,const std::wstring& warning){
     SolidBrush nearHill(color(0x122940));
     Point coast[]={{16,133},{96,113},{166,139},{282,116},{324,135},{324,193},{16,193}};
     g.FillPolygon(&nearHill,coast,7);
-    if(o.city){
+    if(theme(o)==Theme::Forest){
+        for(int i=0;i<10;i++){
+            int x=154+i*19,y=65+i*31%57;
+            for(int j=0;j<3;j++){
+                int w=12+6*j,t=y+j*17;
+                Point crown[]={{x,t},{x+w,t+38},{x-w,t+38}};
+                g.FillPolygon(&nearHill,crown,3);
+            }
+        }
+    }else if(theme(o)==Theme::Library){
+        Pen gold(color(0xffca75),3);
+        for(int j=0;j<3;j++){
+            g.DrawEllipse(&gold,177+j*16,65,120-j*32,100);
+        }
+        g.DrawLine(&gold,168,114,311,114);g.FillEllipse(&sun,226,103,22,22);
+    }else if(o.city){
         unsigned random=o.seed;
+        for(int j=0;j<4;j++){
+            int x=224,y=65+j*24,w=28+j*8;
+            Point roof[]={{x-w,y+8},{x,y-7},{x+w,y+8},{x+w-5,y+12},{x-w+5,y+12}};
+            g.FillPolygon(&nearHill,roof,5);g.FillRectangle(&nearHill,x-15,y+9,30,19);
+            for(int t=-1;t<=1;t++)g.FillRectangle(&sun,x+t*9-2,y+13,4,6);
+        }
         for(int i=132;i<330;i+=o.city==2?19:38){
             random=1664525u*random+1013904223u;
-            int y=82+int((random>>16)%48);
+            int y=125+int((random>>16)%35);
             g.FillRectangle(&nearHill,i,y,16,89);
             for(int j=y+6;j<143;j+=10)g.FillRectangle(&sun,i+4,j,5,4);
         }
@@ -157,9 +190,9 @@ inline void draw(std::vector<unsigned char>& buf,const Options& o,int hover,int 
     Graphics g(&b);prepare(g);
     g.Clear(color(0x0c192b));
     thumbnail(g,o,warning);
-    text(g,L"天空",387,56,33,muted,true,86);text(g,L"城市",387,152,33,muted,true,86);
-    text(g,L"天气",1178,56,33,muted,true,86);
-    Pen sep(color(0x30445b),2.f);line(g,sep,1721,23,1721,185);
+    text(g,L"天空",371,56,33,muted,true,86);text(g,L"主题",371,152,33,muted,true,86);
+    text(g,L"天气",1098,56,33,muted,true,86);
+    Pen sep(color(0x30445b),2.f);line(g,sep,1581,24,1581,88);
     for(const auto& a:items){
         const bool hot=hover==a.id,down=pressed==a.id,on=selected(o,a.id);
         const bool chosen=on&&a.id!=Model&&a.id!=Pack;
@@ -174,22 +207,22 @@ inline void draw(std::vector<unsigned char>& buf,const Options& o,int hover,int 
             SolidBrush dot(color(on?0x10343d:ice));
             g.FillEllipse(&dot,x+(on?45.f:17.f),y-15,30.f,30.f);
         }else if(a.id==Pack){
-            text(g,a.label,x-111,y,33,down?ink:muted,true,80);
+            text(g,a.label,x-101,y,31,down?ink:muted,true,80);
             std::wstring name=o.pack.empty()?L"原版":o.pack;
             if(name.size()>7){
                 name.resize(6);
                 if(IS_HIGH_SURROGATE(name.back()))name.pop_back();
                 name+=L"…";
             }
-            text(g,name.c_str(),x+27,y,35,ink,true,175);
+            text(g,name.c_str(),x+18,y,34,ink,true,150);
             Pen next(color(ink),4.0f);next.SetLineJoin(LineJoinRound);
-            PointF arrow[]={{x+133,y-12},{x+145,y},{x+133,y+12}};
+            PointF arrow[]={{x+117,y-12},{x+128,y},{x+117,y+12}};
             g.DrawLines(&next,arrow,3);
-        }else if(a.id>=City&&a.id<Model){
-            text(g,a.id==City?deskui::choose(a.label,L"Off"):a.label,x,y,34,ink,true,137);
+        }else if((a.id>=City&&a.id<Model)||a.id==Woods||a.id==Books){
+            text(g,a.id==City?deskui::choose(a.label,L"Off"):a.label,x,y,34,ink,true,float(a.w-18));
         }else{
             const bool en=deskui::english();
-            const float offset=a.id>=Reset?90.f:en?45.f:a.id==Weather||a.id==Weather+1||a.id==Weather+2?26.f:42.f;
+            const float offset=a.id>=Reset?78.f:en?43.f:a.id==Weather||a.id==Weather+1||a.id==Weather+2?26.f:42.f;
             symbol(g,a.id,x-offset,y,ink,fill);
             text(g,a.label,x+25,y,a.id==Shuffle?30.f:34.f,ink,true,float(a.w-(en?74:62)));
         }

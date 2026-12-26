@@ -113,12 +113,15 @@ sealed class Discovery {
     }
 }
 static class Adb {
-    static readonly string exe=AdbTools.Exe;
+    // The hub can finish installing tools while this page is still open.
+    // Resolve once per invocation so the working directory and file agree.
+    internal static string ToolPath { get { return AdbTools.Resolve(); } }
     public static bool IsCode(string code){return code!=null&&Regex.IsMatch(code,@"\A[0-9]{6}\z");}
     static string Run(string args,string code=null,int timeout=6500){
 #if PREVIEW
         throw new InvalidOperationException("No ADB calls in the preview.");
 #else
+        var exe=ToolPath;
         if(!File.Exists(exe))throw new Friendly(Lang.Pick("未找到电脑上的 ADB 工具，请检查 platform-tools 目录。","ADB not found. Check your Android platform tools installation."));
         var info=new ProcessStartInfo(exe,args){
             WorkingDirectory=Path.GetDirectoryName(exe),
@@ -201,6 +204,13 @@ static class Adb {
     }
 }
 static class Store {
+    // One pairing UI per installation, shared by the hub and phone helper.
+    // A portable copy has its own mobile.txt and must not block this one.
+    public static string SessionName(){
+        var root=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\').ToUpperInvariant();
+        using(var hash=System.Security.Cryptography.SHA256.Create())
+            return @"Local\AetherDesk.PhonePicker."+BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(root)));
+    }
     public static string FileName=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"Link工具\VR\mobile.txt");
     public static Identity Selected(){
         if(!File.Exists(FileName))return null;

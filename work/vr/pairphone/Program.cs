@@ -25,7 +25,7 @@ static class Program {
         }
 #else
         bool created;
-        using(var mutex=new Mutex(true,@"Local\QuestDesk.PhonePicker.1",out created)){
+        using(var mutex=new Mutex(true,Store.SessionName(),out created)){
             if(!created){MessageBox.Show(Lang.Pick("连接安卓手机窗口已经打开，请在任务栏中切换到它。","AetherDesk phone pairing is already open. Select it on the taskbar."),Lang.Pick("连接安卓手机","Connect Android phone"));return;}
             Application.Run(new Window());
         }

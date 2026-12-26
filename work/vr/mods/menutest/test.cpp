@@ -107,7 +107,9 @@ static void run(){
     CHECK(hit(255,152)==-1&&hit(96,152)==-1);
     toggle(1);CHECK(mods.toggle==1&&mods.page==0);
     s.secondary=true;frame();CHECK(!mods.open&&!c.quit);s.secondary=false;frame();
-    click(950,88,12);CHECK(c.sceneMenu&&!mods.open);click(1886,152,26);CHECK(!c.sceneMenu);
+    click(950,88,12);CHECK(c.sceneMenu&&!mods.open);
+    CHECK(hit(1886,152)==qscene::menu::Pack);
+    click(1928,56,qscene::menu::Close);CHECK(!c.sceneMenu);
     open();click(660,258,11);CHECK(!mods.open&&c.powerDetails&&hit(718,104)==-1);
     click(660,258,11);CHECK(!c.powerDetails);
     open();click(1890,254,4);CHECK(c.kb.visible&&mods.open);

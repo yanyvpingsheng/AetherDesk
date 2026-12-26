@@ -45,6 +45,40 @@ struct Test{
         for(size_t i=3;i<px.size();i+=4)REQUIRE(px[i]==255);
         return px;
     }
+    // Optional offscreen timing at full Quest resolution. Submit one
+    // stereo pair at a time so this never queues a burst of frames to VR.
+    void timing(){
+        REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&d,nullptr,&c)));
+        renderer.init(d.Get());image(2080,2096,true);
+        D3D11_QUERY_DESC q{D3D11_QUERY_TIMESTAMP_DISJOINT,0};
+        ComPtr<ID3D11Query> freq,a,b;
+        REQUIRE(SUCCEEDED(d->CreateQuery(&q,&freq)));
+        q.Query=D3D11_QUERY_TIMESTAMP;
+        REQUIRE(SUCCEEDED(d->CreateQuery(&q,&a))&&SUCCEEDED(d->CreateQuery(&q,&b)));
+        for(int i=1;i<=4;i++){
+            Options o;o.sky=i==3?1:3;o.seed=51;selectTheme(o,Theme(i));
+            Mesh m;buildCity(m,o);renderer.upload(m);
+            std::vector<double> times;
+            for(int k=0;k<10;k++){
+                c->Begin(freq.Get());c->End(a.Get());
+                for(int side:{-1,1}){
+                    eye.pose.position.x=side*.032f;
+                    eye.pose.orientation=yaw(float(k%4)*1.57f);
+                    renderer.draw(rt.Get(),w,h,eye,o,5.f);
+                }
+                c->End(b.Get());c->End(freq.Get());c->Flush();
+                D3D11_QUERY_DATA_TIMESTAMP_DISJOINT clock{};
+                int tries=0;
+                while(c->GetData(freq.Get(),&clock,sizeof(clock),0)==S_FALSE){REQUIRE(++tries<2000);Sleep(1);}
+                UINT64 start=0,end=0;
+                if(k>=2&&!clock.Disjoint&&clock.Frequency&&c->GetData(a.Get(),&start,sizeof(start),0)==S_OK&&
+                    c->GetData(b.Get(),&end,sizeof(end),0)==S_OK)times.push_back(1000.*(end-start)/clock.Frequency);
+                Sleep(17);
+            }
+            REQUIRE(!times.empty());std::sort(times.begin(),times.end());
+            printf("Theme %d : %zu triangles, 2080 x 2096 pair, median %.2f ms, peak %.2f ms (environment only)\n",i,m.size()/3,times[times.size()/2],times.back());
+        }
+    }
     void run(){
         REQUIRE(SUCCEEDED(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&d,nullptr,&c)));
         renderer.init(d.Get());
@@ -87,10 +121,10 @@ struct Test{
         puts("PASS WARP previews, alpha, motion, stereo, material, gamma, concurrent upload");
     }
 };
-int main(){
+int main(int argc,char** argv){
     Gdiplus::GdiplusStartupInput init;ULONG_PTR token=0;
     if(Gdiplus::GdiplusStartup(&token,&init,nullptr)!=Gdiplus::Ok)return 2;
     int result=0;
-    try{Test{}.run();}catch(const std::exception& e){puts(e.what());result=1;}
+    try{if(argc==2&&std::string(argv[1])=="--timing")Test{}.timing();else Test{}.run();}catch(const std::exception& e){puts(e.what());result=1;}
     Gdiplus::GdiplusShutdown(token);return result;
 }

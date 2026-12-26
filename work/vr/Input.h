@@ -103,7 +103,7 @@ struct Control {
       if(i==deskmods::menu::Open){powerDetails=false;sceneMenu=false;}
       deskmods::menu::apply(mods,i);barDirty=true;return;
     }
-    if(i>=deskbar::sceneButton&&i<=qscene::menu::Pack){
+    if((i>=deskbar::sceneButton&&i<=qscene::menu::Pack)||i==qscene::menu::Woods||i==qscene::menu::Books){
       exitAt=0;
       if(i==deskbar::sceneButton){powerDetails=false;mods.open=false;sceneMenu=true;}
       else if(i==qscene::menu::Close)sceneMenu=false;

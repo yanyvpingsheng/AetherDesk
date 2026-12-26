@@ -18,13 +18,18 @@ static class Lang {
         if(String.Equals(setting,"zh",StringComparison.OrdinalIgnoreCase))return false;
         return Thread.CurrentThread.CurrentUICulture.TwoLetterISOLanguageName!="zh";
     }
-    public static readonly bool English=UseEnglish();
+    public static volatile bool English=UseEnglish();
     public static string Pick(string zh,string en){return English?en:zh;}
 }
 static class Style {
     public static Color C(int rgb){return Color.FromArgb(255,Color.FromArgb(rgb));}
     public static readonly Color Ground=C(0xeff4f8), Ink=C(0x162f47), Muted=C(0x52697b), Active=C(0x086e68), Sea=C(0xddf5ef), Edge=C(0xd9e3eb);
     public static Font Font(float size,bool bold=false){return new Font(Lang.Pick("Microsoft YaHei UI","Segoe UI"),size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
+    public static Font Font(Control owner,float size,bool bold=false){
+        var font=Font(size,bold);
+        owner.Disposed+=(s,e)=>font.Dispose();
+        return font;
+    }
     public static GraphicsPath Shape(float x,float y,float w,float h,float radius){
         var a=new GraphicsPath();float d=2*radius;
         a.AddArc(x,y,d,d,180,90);a.AddArc(x+w-d,y,d,d,270,90);
@@ -54,7 +59,7 @@ sealed class ActionButton : Button {
     public bool Hot,Down;
     public ActionButton(string name,Color fill,Color ink){
         Text=name;Ink=ink;Fill=fill;FlatStyle=FlatStyle.Flat;Cursor=Cursors.Hand;
-        Font=Style.Font(15,true);FlatAppearance.BorderSize=0;
+        Font=Style.Font(this,15,true);FlatAppearance.BorderSize=0;
         SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer,true);
     }
     protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);Hot=true;Invalidate();}
@@ -88,7 +93,11 @@ sealed class Window : Form {
     readonly ToolTip hint=new ToolTip();
     Label status,current,counter,found;
     ActionButton stop;
-    bool busy=false,checking=false,closing=false,updating=false,awaitingDevice=false;
+    bool busy=false,checking=false,closing=false,updating=false,awaitingDevice=false,renewQr=false;
+    // The hub may navigate away during a passive scan. Pairing, connecting
+    // and confirming an identity must complete before the page is replaced.
+    internal bool IsBusy{get{return busy;}}
+    bool ActivePage{get{return !closing&&!Disposing&&!IsDisposed&&Visible&&(TopLevel||Parent!=null&&Parent.Visible);}}
     string paired="",qrId="",qrPass="",pairId="",selectedIp="";
     DateTime expires;
     int revision;
@@ -97,7 +106,7 @@ sealed class Window : Form {
         FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
         BackColor=Style.Ground;AutoScroll=true;ClientSize=new Size(844,686);
         if(Screen.PrimaryScreen.WorkingArea.Height<736)ClientSize=new Size(865,Math.Max(380,Screen.PrimaryScreen.WorkingArea.Height-64));
-        Font=Style.Font(15);ShowIcon=false;Controls.Add(page);
+        Font=Style.Font(this,15);ShowIcon=false;Controls.Add(page);
         LabelAt(Lang.Pick("连接安卓手机","Connect Android phone"),96,17,424,34,25,Style.Ink,true);
         LabelAt(Lang.Pick("Android 11 及以上   ·   同一局域网   ·   电脑可使用网线","Android 11+   ·   Same network   ·   Ethernet OK"),96,53,486,24,15,Style.Muted);
         found=LabelAt(Lang.Pick("正在自动发现…","Discovering phones…"),534,23,258,46,15,Style.Active,true);
@@ -113,11 +122,11 @@ sealed class Window : Form {
         LabelAt(Lang.Pick("配对服务  ·  自动发现","Pairing service   ·   Auto-detected"),382,253,247,25,14,Style.Muted);
         LabelAt(Lang.Pick("临时配对码","Pairing code"),648,253,148,25,14,Style.Muted);
         Combo(pairAddress,382,282,250,false,Lang.Pick("选择手机的配对服务，只有一个时自动填写","Choose a pairing service. A single match is selected automatically."));
-        pass.Font=Style.Font(19);pass.UseSystemPasswordChar=true;pass.MaxLength=6;
+        pass.Font=Style.Font(pass,19);pass.UseSystemPasswordChar=true;pass.MaxLength=6;
         pass.Bounds=new Rectangle(648,281,151,34);pass.TextAlign=HorizontalAlignment.Center;
         pass.AccessibleName=Lang.Pick("六位临时配对码","Six-digit pairing code");pass.ShortcutsEnabled=false;page.Controls.Add(pass);
         pass.KeyDown+=async (s,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await PairNow();}};
-        pairAddress.SelectedIndexChanged+=(s,e)=>{if(!updating){pass.Clear();selectedIp=pairAddress.Text;}};
+        pairAddress.SelectedIndexChanged+=(s,e)=>{if(!updating){ClearPin();selectedIp=pairAddress.Text;}};
         ButtonAt(Lang.Pick("用配对码配对","Pair with code"),382,342,418,46,Style.Active,Color.White,async(s,e)=>await PairNow());
         LabelAt(Lang.Pick("已配对的手机","Paired phones"),43,433,230,33,18,Style.Ink,true);
         LabelAt(Lang.Pick("连接端口与配对端口不同，配对成功后自动查找。","The connection port is detected separately after pairing."),338,434,454,32,14,Style.Muted);
@@ -131,11 +140,52 @@ sealed class Window : Form {
         UpdateCurrent();NewQr();
         if(stop.Enabled)ShowMessage(Lang.Pick("已保存投屏手机。打开 VR 桌面后会自动连接，向右看可找到手机屏。关闭本窗口不影响投屏，无需重新扫码。","Phone saved. Open AetherDesk in VR and look to your right. You can close this window. No need to scan again."));
         watch.Tick+=async(s,e)=>await Scan();
-        FormClosing+=(s,e)=>{if(busy){e.Cancel=true;ShowMessage(Lang.Pick("正在处理，请稍候再关闭。","Please wait for this operation to finish before closing."));return;}
-            closing=true;watch.Stop();pass.Clear();ClearQr();};
+        FormClosing+=(s,e)=>{if(busy){e.Cancel=true;ShowMessage(Lang.Pick("正在处理，请稍候再关闭。","Please wait for this operation to finish before closing."));}};
+        ClientSizeChanged+=(s,e)=>CenterPage();
+        VisibleChanged+=(s,e)=>{
+            if(closing)return;
+            if(!ActivePage){PauseDiscovery();return;}
+            CenterPage();
+            if(renewQr){renewQr=false;NewQr();}
+        };
 #if !PREVIEW
-        Shown+=async(s,e)=>{watch.Start();await Scan();};
+        VisibleChanged+=async(s,e)=>{if(ActivePage){watch.Start();await Scan();}};
 #endif
+    }
+    void CenterPage(){
+        if(TopLevel||closing)return;
+        // The previous centred offset can make AutoScroll keep both bars
+        // when the borderless host shrinks back to an exact fit.
+        bool scroll=Width<page.Width||Height<page.Height;
+        if(AutoScroll!=scroll)AutoScroll=scroll;
+        var point=new Point(ClientSize.Width>=page.Width?(ClientSize.Width-page.Width)/2:AutoScrollPosition.X,
+                            ClientSize.Height>=page.Height?(ClientSize.Height-page.Height)/2:AutoScrollPosition.Y);
+        if(page.Location!=point)page.Location=point;
+    }
+    void ClearPin(){
+        pass.Clear();
+        if(pass.IsHandleCreated)pass.ClearUndo();
+    }
+    void PauseDiscovery(){
+        // Adb.Scan can still be in flight. Invalidate that result even if
+        // this same child is shown again before the scan finishes.
+        ++revision;watch.Stop();
+        renewQr=renewQr||qrId.Length!=0;
+        ClearPin();ClearQr();
+    }
+    protected override void Dispose(bool disposing){
+        if(disposing&&!closing){
+            closing=true;
+            PauseDiscovery();
+            watch.Dispose();hint.Dispose();
+            paired=pairId=selectedIp="";
+            awaitingDevice=renewQr=false;
+            updating=true;
+            pairAddress.Items.Clear();pairAddress.Text="";
+            connectAddress.Items.Clear();connectAddress.Text="";
+            devices.Items.Clear();
+        }
+        base.Dispose(disposing);
     }
     static string RandomHex(int bytes){
         byte[] b=new byte[bytes];using(var rng=RandomNumberGenerator.Create()){rng.GetBytes(b);}
@@ -156,8 +206,9 @@ sealed class Window : Form {
         expires=DateTime.UtcNow.AddMinutes(3);counter.Text=Lang.Pick("仅供本次配对   ·   3 分钟内有效","Single use   ·   Expires in 3 minutes");
     }
     Label LabelAt(string text,int x,int y,int w,int h,float size,Color color,bool bold=false){
-        var l=new Label{Bounds=new Rectangle(x,y,w,h),Font=Style.Font(size,bold),Text=text,ForeColor=color,
+        var l=new Label{Bounds=new Rectangle(x,y,w,h),Text=text,ForeColor=color,
             BackColor=y<88?page.BackColor:Color.White,TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false,AutoEllipsis=true};
+        l.Font=Style.Font(l,size,bold);
         page.Controls.Add(l);return l;
     }
     ActionButton ButtonAt(string text,int x,int y,int w,int h,Color fill,Color ink,EventHandler callback){
@@ -166,7 +217,7 @@ sealed class Window : Form {
     }
     void Combo(ComboBox c,int x,int y,int w,bool select,string tip){
         c.DropDownStyle=select?ComboBoxStyle.DropDownList:ComboBoxStyle.DropDown;
-        c.Bounds=new Rectangle(x,y,w,34);c.Font=Style.Font(17);
+        c.Bounds=new Rectangle(x,y,w,34);c.Font=Style.Font(c,17);
         c.AccessibleName=tip;c.MaxLength=96;c.MaxDropDownItems=7;c.ForeColor=Style.Ink;
         c.DropDownWidth=Math.Max(310,w);hint.SetToolTip(c,tip);page.Controls.Add(c);
     }
@@ -185,7 +236,7 @@ sealed class Window : Form {
         try{
             var prior=pairAddress.Text;
             Populate(pairAddress,list.Pair,selectedIp);
-            if(prior!=pairAddress.Text&&pass.Text.Length>0){pass.Clear();ShowMessage(Lang.Pick("配对服务已变化，已清空旧配对码。请核对后重新填写。","The service changed. The old code was cleared. Check and enter the new code."));}
+            if(prior!=pairAddress.Text&&pass.Text.Length>0){ClearPin();ShowMessage(Lang.Pick("配对服务已变化，已清空旧配对码。请核对后重新填写。","The service changed. The old code was cleared. Check and enter the new code."));}
             string preferred=list.Matched(paired,pairId);
             Populate(connectAddress,list.Connect,preferred);
             if(!devices.DroppedDown){
@@ -201,20 +252,21 @@ sealed class Window : Form {
         }finally{updating=false;}
     }
     async Task Scan(){
-        if(busy||checking||closing)return;
+        if(busy||checking||!ActivePage)return;
         checking=true;int rev=revision;
         try{
             if(qrId!=""&&DateTime.UtcNow>expires)NewQr();
             var snap=await Task.Run(()=>Adb.Scan());
-            if(busy||closing||rev!=revision)return;
+            if(busy||!ActivePage||rev!=revision)return;
             Fill(snap);
+            if(busy||!ActivePage||rev!=revision)return;
             string addr;
             if(qrId!=""&&DateTime.UtcNow<expires&&snap.QR.TryGetValue(qrId,out addr)&&Discovery.Private(addr)){
                 string key=qrPass;ClearQr();counter.Text=Lang.Pick("已识别扫码设备，正在配对…","Scanned. Pairing…");
                 await Run(Lang.Pick("识别到本次扫码的手机，正在进行无线配对…","QR code recognized. Pairing wirelessly…"),async()=>{
                     try{await FinishPair(addr,key,true);}finally{key=null;}
                 });
-                if(qrId=="")counter.Text=paired==addr?Lang.Pick("已完成配对","Paired"):Lang.Pick("点击「换二维码」重新扫描","Select New QR code to scan again");
+                if(ActivePage&&qrId=="")counter.Text=paired==addr?Lang.Pick("已完成配对","Paired"):Lang.Pick("点击「换二维码」重新扫描","Select New QR code to scan again");
             }else if(awaitingDevice){
                 string dest;
                 if(pairId!=""&&snap.Services.TryGetValue(pairId,out dest)){
@@ -225,10 +277,11 @@ sealed class Window : Form {
                     }
                 }
             }
-        }catch{if(!closing)found.Text=Lang.Pick("正在重试自动发现…","Retrying discovery…");}
+        }catch{if(ActivePage&&rev==revision)found.Text=Lang.Pick("正在重试自动发现…","Retrying discovery…");}
         finally{checking=false;}
     }
     void ShowMessage(string text,bool error=false){
+        if(closing)return;
         status.ForeColor=error?Style.C(0x9c4136):Style.Active;status.Text=text;status.Refresh();
     }
     void UpdateCurrent(){
@@ -237,7 +290,7 @@ sealed class Window : Form {
         hint.SetToolTip(current,current.Text);
     }
     async Task Run(string msg,Func<Task> operation){
-        if(busy)return;
+        if(busy||!ActivePage)return;
         try{
             revision++;busy=true;page.Enabled=false;ShowMessage(msg);
             await operation();
@@ -245,7 +298,7 @@ sealed class Window : Form {
          catch(IOException){ShowMessage(Lang.Pick("配置文件正在使用中，请稍后重试。","Settings in use. Try again shortly."),true);}
          catch(UnauthorizedAccessException){ShowMessage(Lang.Pick("无法写入投屏配置，请检查程序目录的写入权限。","Cannot save your selection. Check write access to the app folder."),true);}
          catch(Exception){ShowMessage(Lang.Pick("本次操作未完成，请检查 ADB、网络或文件夹权限后重试。","Check ADB, the network and folder permissions, then try again."),true);}
-        finally{page.Enabled=true;busy=false;UpdateCurrent();}
+        finally{busy=false;if(!closing){page.Enabled=true;UpdateCurrent();}}
     }
     string Address(ComboBox c){
         string s=c.Text.Trim().Replace('：',':');
@@ -256,21 +309,28 @@ sealed class Window : Form {
     async Task PairNow(){
         await Run(Lang.Pick("正在配对，请保持手机配对码弹窗打开…","Pairing. Keep the pairing code dialog open on your phone…"),async()=>{
             string addr=Address(pairAddress);
-            string key=pass.Text;pass.Clear();
+            string key=pass.Text;ClearPin();
             if(!Adb.IsCode(key))throw new Friendly(Lang.Pick("请填写手机配对弹窗里的六位数字，或直接扫码。","Enter the six digits from the pairing dialog, or scan the QR code."));
             try{await FinishPair(addr,key,false);}finally{key=null;}
         });
     }
     async Task FinishPair(string addr,string code,bool qr){
         awaitingDevice=false;paired=pairId="";
-        try{pairId=await Task.Run(()=>Adb.Pair(addr,code,qr));}
+        try{
+            string id=await Task.Run(()=>Adb.Pair(addr,code,qr));
+            if(!ActivePage)return;
+            pairId=id;
+        }
         finally{code=null;}
         paired=addr;ClearQr();counter.Text=Lang.Pick("配对完成","Paired");
         ShowMessage(Lang.Pick("配对成功，正在按手机身份自动匹配连接端口…","Paired. Finding the connection port for your phone…"));
         bool requested=false;
         for(int i=0;i<10;i++){
             if(i>0)await Task.Delay(820);
-            var list=await Task.Run(()=>Adb.Scan());Fill(list);
+            if(!ActivePage)return;
+            var list=await Task.Run(()=>Adb.Scan());
+            if(!ActivePage)return;
+            Fill(list);
             var endpoint=list.Matched(paired,pairId);
             if(endpoint==null)continue;
             var d=list.Devices.FirstOrDefault(x=>x.Address==endpoint);
@@ -293,26 +353,32 @@ sealed class Window : Form {
                 if(!devices.Items.Cast<Device>().Any(x=>x.Address==address))
                     await Task.Run(()=>Adb.Connect(address));
             }
-            var list=await Task.Run(()=>Adb.Scan());Fill(list);
+            if(!ActivePage)return;
+            var list=await Task.Run(()=>Adb.Scan());
+            if(!ActivePage)return;
+            Fill(list);
             await Confirm(list.Find(address,existing?chosen.Serial:null));
         });
     }
     async Task Confirm(Device d){
             awaitingDevice=false;
             Identity phone=await Task.Run(()=>Adb.Read(d));
+            if(!ActivePage)return;
             var message=Lang.Pick("型号    ","Model    ")+phone.Model+Lang.Pick("\n连接    ","\nConnection    ")+d.Label+Lang.Pick("\n序列号    ","\nSerial number    ")+phone.Number+
                 Lang.Pick("\n\n确认将这部手机的屏幕显示在 VR 桌面上，并允许用手柄操作它吗？\n\n手机可能会要求确认录制或投屏，请在手机上允许。","\n\nShow this phone in AetherDesk and allow your VR controllers to operate it?\n\nYou may also need to allow screen recording or casting on your phone.");
-            if(MessageBox.Show(this,message,Lang.Pick("核对手机并确认投屏","Confirm phone and casting"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+            if(MessageBox.Show(TopLevelControl??this,message,Lang.Pick("核对手机并确认投屏","Confirm phone and casting"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
                 ShowMessage(Lang.Pick("已取消选择，原投屏设置保持不变。","Cancelled. Previous selection kept."));return;
             }
+            if(!ActivePage)return;
             ShowMessage(Lang.Pick("正在复核目标并保存选择…","Verifying and saving your selection…"));
             var checkedPhone=await Task.Run(()=>Adb.Read(Adb.Scan().Find(d.Address,d.Serial)));
+            if(!ActivePage)return;
             if(checkedPhone.Number!=phone.Number||checkedPhone.Model!=phone.Model)throw new Friendly(Lang.Pick("手机身份有变化，请刷新并重新选择。","Device identity changed. Refresh and select your phone again."));
             Store.Save(checkedPhone);
             ShowMessage(Lang.Pick("已选择 ","Selected ")+phone.Model+Lang.Pick("。打开 VR 桌面后向右看，手机屏会自动出现。关闭本窗口不影响投屏，若手机提示授权请确认。",". Open AetherDesk in VR and look to your right. Approve any prompts on your phone. You can close this window."));
     }
     void Stop(){
-        if(busy)return;
+        if(busy||!ActivePage)return;
         try{awaitingDevice=false;Store.Stop();UpdateCurrent();ShowMessage(Lang.Pick("已清除手机投屏目标。电脑与手机的配对关系保留，其他 ADB 设备不受影响。","Casting stopped. This phone stays paired. Other ADB devices are unaffected."));}
         catch{ShowMessage(Lang.Pick("未能清除手机投屏配置，请检查文件权限后重试。","Could not clear casting settings. Check folder permissions and try again."),true);}
     }

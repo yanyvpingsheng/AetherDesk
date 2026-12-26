@@ -142,6 +142,8 @@ static int desk(bool test,HANDLE stop){
 }
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,LPWSTR cmd,int){
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  if(!wcscmp(cmd,L"--lang=zh"))SetEnvironmentVariableW(L"AETHERDESK_LANG",L"zh");
+  if(!wcscmp(cmd,L"--lang=en"))SetEnvironmentVariableW(L"AETHERDESK_LANG",L"en");
   const bool test=wcsstr(cmd,L"--check")!=nullptr;
   if(wcsstr(cmd,L"--exit")){
     HANDLE s=OpenEventW(EVENT_MODIFY_STATE,FALSE,haltName);if(s){SetEvent(s);CloseHandle(s);}return 0;
