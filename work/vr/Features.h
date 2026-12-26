@@ -30,7 +30,7 @@ inline void drawBar(Request& r,Pixels& pix){
         updateui::draw(pix,c.featureState,c.hover,pressed);
         return;
     }else if(c.sceneMenu){
-        qscene::menu::draw(pix,c.scene,c.hover,pressed,r.warn?c.warning:std::wstring{});
+        qscene::menu::draw(pix,c.scene,c.hover,pressed,r.warn?c.warning:std::wstring{},qscene::menu::group(c.featureState,c.scene));
     }else if(c.mods.open){
         deskmods::menu::draw(pix,c.mods,c.hover,pressed,r.warn?c.warning:std::wstring{});
     }else{

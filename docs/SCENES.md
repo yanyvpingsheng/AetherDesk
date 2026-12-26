@@ -1,8 +1,20 @@
 # Scenes and lighting · 场景和光影包
 
-Open **Scene** on the VR toolbar. The previews show **Lanterns** and **Festival** on the top row, **Forest** and **Star Library** below. Choose a theme first, then set the sky and weather. Forest opens in daylight. Star Library opens at night, with rain and snow hidden indoors. **Shuffle** generates another variation. Changes are saved locally.
+Open **Scene** on the VR toolbar, pick a group on the left, then select one of the four places. Browsing groups leaves the current view intact. On the PC, open **Scene switcher** from the desktop hub. Both use the same local settings.
 
-打开 VR 工具栏的「场景」。下图上排是「灯笼街」「祭典」，下排是「山林溪谷」「星穹书阁」。先选主题，再调天空和天气。山林溪谷默认选中「晴昼」，星穹书阁默认选中「星夜」，书阁内不显示雨雪。点「换一组」可生成同一主题的另一种布局。设置会保存在本机。
+打开 VR 工具栏的「场景」，在左边选一组，再点想去的地方。只切换分组会保留当前画面。也可以在电脑端打开「场景切换器」，两端共用本机设置。
+
+| Group / 分组 | Scenes from left to right / 从左至右 |
+| --- | --- |
+| Classic / 经典场景 | Lanterns 灯笼街 · Festival 祭典 · Forest 山林溪谷 · Star Library 星穹书阁 |
+| Living / 生活空间 | Farmyard 农家小院 · Sky Loft 云端大平层 · Poolside 酒店泳池 · Aurora 极光木屋 |
+| Anime / 二次元 | Atelier 魔法画室 · Station 晴海车站 · Sky Mill 风车浮岛 · Whales 鲸海水族馆 |
+
+![Living and Anime, two scenes per row · 生活空间和二次元，每行两景](images/worlds.jpg)
+
+Turn around in the farmyard to find the moon gate, look up through the cabin windows for the aurora or follow a whale around the aquarium. The library, loft, cabin, atelier and aquarium shelter you from precipitation. Outdoor scenes use the selected weather again.
+
+在小院转身能看见月洞门，在木屋抬头能看见极光，在水族馆还能跟着鲸鱼环顾四周。书阁、大平层、木屋、画室和水族馆内不显示雨雪，回到室外会按所选天气显示。
 
 ![Lanterns, Festival, Forest and Star Library · 灯笼街、祭典、山林溪谷、星穹书阁](images/themes.jpg)
 
@@ -22,16 +34,16 @@ Files live under `场景` next to the executable. A worker watches the configura
 | --- | --- |
 | sky | 0 original / 原有 · 1 day / 晴昼 · 2 sunset / 落日 · 3 night / 星夜 |
 | weather | 0 none / 无 · 1 rain / 雨 · 2 snow / 雪 |
-| city | 0 off / 关闭 · 1 Lanterns / 灯笼街 · 2 Festival, Forest or Star Library, selected by `seed` / 祭典、山林溪谷或星穹书阁，由 `seed` 决定 |
+| city | 0 off / 关闭 · 1 Lanterns / 灯笼街 · 2 Festival or a tagged theme / 祭典或由 seed 指定的主题 |
 | seed | 0–4294967295, decimal integer / 十进制整数 |
 | model | 0 hidden / 隐藏 · 1 load `model.obj` / 显示模型 |
 | pack | Folder name under `packs`, empty for the standard look. 写光影包目录名，留空使用默认效果。 |
 | x, y, z | Seat-relative meters. Right is +X, up +Y, forward −Z. 座位为原点，右、上、前分别对应正 X、正 Y、负 Z。 |
 | size, angle | Longest dimension in meters (0.01–30), yaw in degrees (−360 to 360). 最长边米数与水平旋转角度。 |
 
-For compatibility with older desktops, `city` still accepts only 0–2. With `city=2`, the upper 12 bits of `seed` select **Forest** (`2920284160`–`2921332735`) or **Star Library** (`2921332736`–`2922381311`). The lower 20 bits vary the selected scene. All other seeds with `city=2` select **Festival**. Use **Shuffle** to stay within a theme.
+With city=2, the top 12 bits of the unsigned seed select Forest (0xAE1), Star Library (0xAE2), Living (0xAE3–0xAE6) or Anime (0xAE7–0xAEA), in the order above. All other tags select Festival. **Shuffle** varies the lower 20 bits of a tagged theme while keeping the selected place.
 
-为兼容旧版桌面，`city` 仍只接受 0–2。当 `city=2` 时，`seed` 的高 12 位标记主题。十进制值 `2920284160`–`2921332735` 对应山林溪谷，`2921332736`–`2922381311` 对应星穹书阁，其余值对应祭典。山林和书阁用低 20 位生成不同布局。用菜单的「换一组」可保留当前主题。
+当 city=2 时，无符号整数 seed 的高 12 位依次对应山林溪谷（0xAE1）、星穹书阁（0xAE2）、生活空间（0xAE3 至 0xAE6）和二次元（0xAE7 至 0xAEA），顺序同上表。其余标记对应祭典。选择「换一组」可改变带标记主题的低 20 位，保留所选场景。
 
 ## Import a model / 导入模型
 

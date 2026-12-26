@@ -60,7 +60,9 @@ Each text field accepts a string or an object containing `zh`, `en`, or both. A 
 | 导航 / Navigation | `home`, `screenshots`, `phone`, `plugins`, `updates` |
 | 打开目录 / Open folder | `folder`, `shots-folder`, `scenes-folder`, `plugins-folder` |
 | 检查更新 / Check updates | `check-updates` |
-| 场景 / Scene | `scene:lane`, `scene:festival`, `scene:forest`, `scene:library`, `scene:off` |
+| 生活空间 / Living | `scene:courtyard`, `scene:penthouse`, `scene:resort`, `scene:cabin` |
+| 二次元 / Anime | `scene:atelier`, `scene:station`, `scene:skies`, `scene:aquarium` |
+| 经典与关闭 / Classic and off | `scene:lane`, `scene:festival`, `scene:forest`, `scene:library`, `scene:off` |
 | 天气 / Weather | `weather:clear`, `weather:rain`, `weather:snow` |
 | 天空 / Sky | `sky:day`, `sky:sunset`, `sky:night` |
 | 本地事件 / Local event | `signal:<name>` |

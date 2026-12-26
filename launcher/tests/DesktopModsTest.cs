@@ -31,11 +31,35 @@ internal static class DesktopModsTest {
             Check(sample.Title(true)=="场景切换器" && sample.Title(false)=="Scene switcher");
             Check(sample.Cards[3].Action=="scene:library" && sample.Cards[0].Label(true)=="切换");
             Check(sample.Cards[3].Title(true)=="星穹书阁" && sample.Cards[3].Label(false)=="Switch");
+            string[] extra={"courtyard","penthouse","resort","cabin","atelier","station","skies","aquarium"};
+            Check(sample.Cards.Count==13 && sample.Cards[12].Action=="scene:off");
+            for(int i=0;i<extra.Length;i++){
+                var card=sample.Cards[4+i];
+                Check(card.Action=="scene:"+extra[i] && card.Title(true)!=card.Title(false));
+            }
             Check(!mods.Refresh());
+            string sampleFile=Path.Combine(mods.Folder,"scene-switcher.json");
+            string legacy=DesktopMods.OriginalSample;
+            File.WriteAllText(sampleFile,legacy,new UTF8Encoding(false));
+            var unchanged=File.GetLastWriteTimeUtc(sampleFile);
+            Check(mods.Refresh() && !mods.Refresh() && mods.Pages[0].Cards.Count==13);
+            Check(!mods.InstallSample() && File.ReadAllText(sampleFile)==legacy &&
+                File.GetLastWriteTimeUtc(sampleFile)==unchanged);
+            string copy=Path.Combine(mods.Folder,"user-copy.json");
+            File.Copy(sampleFile,copy);
+            Check(mods.Refresh() && mods.Pages[1].Cards.Count==5);
+            File.Delete(copy);
+            foreach(var custom in new[]{legacy+" ",legacy.Replace("灯笼街","我的街道"),"\ufeff"+legacy}){
+                File.WriteAllText(sampleFile,custom,new UTF8Encoding(false));
+                Check(mods.Refresh() && !mods.Refresh() && mods.Pages[0].Cards.Count==5);
+                Check(!mods.InstallSample() && File.ReadAllBytes(sampleFile).Length==Encoding.UTF8.GetByteCount(custom));
+            }
+            File.WriteAllText(sampleFile,legacy,new UTF8Encoding(false));
+            Check(mods.Refresh() && mods.Pages[0].Cards.Count==13);
             mods.SetEnabled(sample.Id,false);
             Check(mods.Refresh() && !mods.Pages[0].Enabled && !mods.Refresh());
             mods=new DesktopMods(root);
-            Check(mods.Refresh() && !mods.Pages[0].Enabled);
+            Check(mods.Refresh() && !mods.Pages[0].Enabled && mods.Pages[0].Cards.Count==13);
             string file=Path.Combine(mods.Folder,"tools.json");
             string events=Path.Combine(mods.Folder,"events");
             string log=Path.Combine(events,"tools.json");
@@ -68,6 +92,7 @@ internal static class DesktopModsTest {
             Check(mods.Refresh() && mods.Errors==0);
             foreach(string bad in new[]{"{",Page("cmd.exe"),Page("signal:con"),Page("signal:.."),
                 Page("signal:"+new string('x',33)),Page("sky:blue"),Page("SCENE:lane"),Page("home "),
+                Page("scene:penthouse "),Page("scene:future"),
                 "{\"title\":\"x\",\"cards\":[]}",Page("home").Replace("title","command"),
                 new string('x',32769),new string('[',10000),"{\"__type\":\"System.IO.File\"}"}){
                 File.WriteAllText(file,bad);

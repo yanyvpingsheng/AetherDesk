@@ -37,7 +37,9 @@ internal sealed class DesktopText {
 }
 
 public sealed class DesktopMods {
-    public const string Sample = @"{
+    // Keep the shipped four-scene template exactly reproducible. Only the
+    // original filename and unmodified UTF-8 contents opt into newer cards.
+    const string FirstCards = @"{
   ""title"": {""zh"":""场景切换器"",""en"":""Scene switcher""},
   ""description"": {""zh"":""在桌面上切换 VR 环境。"",""en"":""Change your VR surroundings from the desktop.""},
   ""pin"": true,
@@ -46,9 +48,21 @@ public sealed class DesktopMods {
     {""title"":{""zh"":""祭典"",""en"":""Festival""},""description"":{""zh"":""点亮节庆的街景。"",""en"":""Festive lights along the street.""},""action"":""scene:festival"",""label"":{""zh"":""切换"",""en"":""Switch""}},
     {""title"":{""zh"":""山林溪谷"",""en"":""Forest Creek""},""description"":{""zh"":""到林间的溪水旁歇一会。"",""en"":""A quiet spot by the stream.""},""action"":""scene:forest"",""label"":{""zh"":""切换"",""en"":""Switch""}},
     {""title"":{""zh"":""星穹书阁"",""en"":""Astral Library""},""description"":{""zh"":""在星穹下的书架间阅读。"",""en"":""Read beneath the observatory dome.""},""action"":""scene:library"",""label"":{""zh"":""切换"",""en"":""Switch""}},
-    {""title"":{""zh"":""关闭场景模型"",""en"":""Hide scenery""},""description"":{""zh"":""隐藏周围的场景模型。"",""en"":""Hide the surrounding scenery.""},""action"":""scene:off"",""label"":{""zh"":""切换"",""en"":""Switch""}}
+";
+    const string ExtraCards = @"    {""title"":{""zh"":""农家小院"",""en"":""Farmyard""},""description"":{""zh"":""坐在葡萄架下，看小鸡在院里觅食。"",""en"":""Watch chicks explore the courtyard from the grape arbor.""},""action"":""scene:courtyard"",""label"":{""zh"":""切换"",""en"":""Switch""}},
+    {""title"":{""zh"":""云端大平层"",""en"":""Sky Loft""},""description"":{""zh"":""从高处眺望城市夜景。"",""en"":""Look out over the city lights.""},""action"":""scene:penthouse"",""label"":{""zh"":""切换"",""en"":""Switch""}},
+    {""title"":{""zh"":""酒店泳池"",""en"":""Poolside""},""description"":{""zh"":""在泳池边看落日。"",""en"":""Catch the sunset by the pool.""},""action"":""scene:resort"",""label"":{""zh"":""切换"",""en"":""Switch""}},
+    {""title"":{""zh"":""极光木屋"",""en"":""Aurora""},""description"":{""zh"":""在木屋里欣赏窗外的极光。"",""en"":""Watch the northern lights from a cabin.""},""action"":""scene:cabin"",""label"":{""zh"":""切换"",""en"":""Switch""}},
+    {""title"":{""zh"":""魔法画室"",""en"":""Atelier""},""description"":{""zh"":""伴着纸鹤和星光，在拱窗前画晚霞。"",""en"":""Paint the sunset with paper cranes floating overhead.""},""action"":""scene:atelier"",""label"":{""zh"":""切换"",""en"":""Switch""}},
+    {""title"":{""zh"":""晴海车站"",""en"":""Station""},""description"":{""zh"":""在海边站台等下一班列车。"",""en"":""Wait for the next train by the sea.""},""action"":""scene:station"",""label"":{""zh"":""切换"",""en"":""Switch""}},
+    {""title"":{""zh"":""风车浮岛"",""en"":""Sky Mill""},""description"":{""zh"":""登上云间的小岛，远望风车。"",""en"":""Visit a windmill on an island in the clouds.""},""action"":""scene:skies"",""label"":{""zh"":""切换"",""en"":""Switch""}},
+    {""title"":{""zh"":""鲸海水族馆"",""en"":""Whales""},""description"":{""zh"":""在水族馆里近距离看鲸鱼。"",""en"":""See whales up close at the aquarium.""},""action"":""scene:aquarium"",""label"":{""zh"":""切换"",""en"":""Switch""}},
+";
+    const string LastCard = @"    {""title"":{""zh"":""关闭场景模型"",""en"":""Hide scenery""},""description"":{""zh"":""隐藏周围的场景模型。"",""en"":""Hide the surrounding scenery.""},""action"":""scene:off"",""label"":{""zh"":""切换"",""en"":""Switch""}}
   ]
 }";
+    internal const string OriginalSample=FirstCards+LastCard;
+    public const string Sample=FirstCards+ExtraCards+LastCard;
     public readonly string Folder;
     public List<DesktopMod> Pages = new List<DesktopMod>();
     public int Errors;
@@ -58,7 +72,9 @@ public sealed class DesktopMods {
     static readonly HashSet<string> Actions = new HashSet<string>(StringComparer.Ordinal){
         "", "home", "screenshots", "phone", "plugins", "updates", "folder", "shots-folder",
         "scenes-folder", "plugins-folder", "check-updates", "scene:lane", "scene:festival",
-        "scene:forest", "scene:library", "scene:off", "weather:clear", "weather:rain",
+        "scene:forest", "scene:library", "scene:courtyard", "scene:penthouse", "scene:resort",
+        "scene:cabin", "scene:atelier", "scene:station", "scene:skies", "scene:aquarium",
+        "scene:off", "weather:clear", "weather:rain",
         "weather:snow", "sky:day", "sky:sunset", "sky:night"
     };
     readonly string root;
@@ -116,7 +132,9 @@ public sealed class DesktopMods {
         return result;
     }
     DesktopMod Parse(string id,string source){
-        var row = Fields(json.DeserializeObject(source),"title","description","pin","cards");
+        string view=id=="scene-switcher" && source==OriginalSample ? Sample : source;
+        if(view.Length>0 && view[0]=='\ufeff')view=view.Substring(1);
+        var row = Fields(json.DeserializeObject(view),"title","description","pin","cards");
         object pin,cards;
         Require(!row.TryGetValue("pin",out pin) || pin is bool);
         Require(row.TryGetValue("cards",out cards));
@@ -201,8 +219,7 @@ public sealed class DesktopMods {
                 if(n==0)throw new EndOfStreamException();
                 pos+=n;
             }
-            string s=Utf8.GetString(bytes);
-            return s.Length>0 && s[0]=='\ufeff'?s.Substring(1):s;
+            return Utf8.GetString(bytes);
         }
     }
     static void Write(string path,string value,bool replace){

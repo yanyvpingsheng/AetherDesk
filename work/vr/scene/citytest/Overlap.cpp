@@ -118,9 +118,9 @@ int main(int argc,char** argv){
     int amount=argc>3?atoi(argv[3]):12;
     float eps=argc>4?float(atof(argv[4])):.00006f;
     int failures=0;
-    for(int k=1;k<=4;k++){
+    for(int k=1;k<=themeCount;k++){
         if(id&&id!=k)continue;
-        Options o;o.seed=seed;o.sky=k==3?1:3;selectTheme(o,Theme(k));
+        Options o;o.seed=seed;o.sky=defaultSky(Theme(k));selectTheme(o,Theme(k));
         Mesh m;buildCity(m,o);
         size_t pairs=Scanner{}.run(m,eps,amount);
         printf("Theme %d seed %u triangles %zu coplanar pairs %zu\n",k,seed,m.size()/3,pairs);

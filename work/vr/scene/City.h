@@ -92,6 +92,14 @@ struct World {
 #include "LanternLane.h"
 #include "Forest.h"
 #include "Library.h"
+#include "Chalet.h"
+#include "Skies.h"
+#include "Courtyard.h"
+#include "Penthouse.h"
+#include "Oceanarium.h"
+#include "Resort.h"
+#include "Station.h"
+#include "Atelier.h"
 
 namespace qscene {
 inline void buildCity(Mesh& dest,const Options& o){
@@ -101,6 +109,14 @@ inline void buildCity(Mesh& dest,const Options& o){
     Options cfg=o;cfg.seed=variation(o);
     if(t==Theme::Forest)grove::Forest(dest,cfg).draw();
     else if(t==Theme::Library)astral::Library(dest,cfg).draw();
+    else if(t==Theme::Cabin)alpine::draw(dest,cfg);
+    else if(t==Theme::Aquarium)pelagic::draw(dest,cfg);
+    else if(t==Theme::Resort)resort::draw(dest,cfg);
+    else if(t==Theme::Courtyard)yard::draw(dest,cfg);
+    else if(t==Theme::Penthouse)penthouse::draw(dest,cfg);
+    else if(t==Theme::Skies)skies::draw(dest,cfg);
+    else if(t==Theme::Station)station::draw(dest,cfg);
+    else if(t==Theme::Atelier)atelier::draw(dest,cfg);
     else lane::Lane(dest,cfg).draw();
 }
 }

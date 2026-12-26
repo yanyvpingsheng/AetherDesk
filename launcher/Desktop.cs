@@ -20,7 +20,7 @@ sealed partial class Hub {
     readonly Surface hero=new Surface();
     readonly Label name=new Label(),subtitle=new Label(),headline=new Label(),env=new Label(),pinText=new Label(),running=new Label(),notes=new Label();
     readonly Dictionary<string,ActionButton> links=new Dictionary<string,ActionButton>();
-    readonly Image[] photos=new Image[5];
+    readonly Image[] photos=new Image[HubScene.Count];
     Gallery gallery;
     QuestPhone.Window mobile;
     System.Threading.Mutex phoneMutex;
@@ -133,7 +133,7 @@ sealed partial class Hub {
         Caption(home,26,16,540,46,26,Ink,true,"",name);
         Caption(home,27,59,776,27,15,Muted,false,"",subtitle);
         hero.SetBounds(25,101,794,247);home.Controls.Add(hero);
-        for(int i=1;i<=4;i++){
+        for(int i=1;i<photos.Length;i++){
             using(var src=typeof(Hub).Assembly.GetManifestResourceStream("scene-"+i+".jpg"))
             using(var img=Image.FromStream(src))photos[i]=new Bitmap(img);
         }
@@ -175,9 +175,9 @@ sealed partial class Hub {
         try{o=new HubScene(Root);}catch{headline.Text=T("Scene unavailable","场景设置暂不可读");return;}
         if(backdrop!=o.Theme){backdrop=o.Theme;hero.Invalidate(true);}
         env.Text=T("CURRENT SCENE","当前场景");
-        headline.Text=(zh?new[]{"纯净空间","灯笼街","祭典","山林溪谷","星穹书阁"}:new[]{"Open space","Lantern Lane","Festival","Forest Creek","Astral Library"})[o.Theme];
+        headline.Text=o.Title(zh);
         hint.Text=(zh?new[]{"原有天空","晴昼","落日","星夜"}:new[]{"Original sky","Day","Sunset","Night"})[o.Sky]
-            +"      /      "+(o.Theme==4?T("Indoors","室内"):(zh?new[]{"无降水","雨","雪"}:new[]{"Clear","Rain","Snow"})[o.Weather]);
+            +"      /      "+(o.Indoor?T("Indoors","室内"):(zh?new[]{"无降水","雨","雪"}:new[]{"Clear","Rain","Snow"})[o.Weather]);
     }
     readonly Label prefTitle=new Label(),updateTitle=new Label(),toolsTitle=new Label(),notesTitle=new Label(),toolsInfo=new Label();
     void BuildSettings(){
@@ -244,9 +244,6 @@ sealed partial class Hub {
             start.Text=vrOpen?T("VR is running","VR 运行中"):T("Start VR desktop","进入 VR 桌面");
         }
     }
-    static int ArtIndex(string action){
-        return Array.IndexOf(new[]{"scene:off","scene:lane","scene:festival","scene:forest","scene:library"},action);
-    }
     Label pluginStatus;
     void Feedback(string text){
         lastNotice=text;noticeUntil=DateTime.UtcNow.AddSeconds(4);ShowFeedback();
@@ -304,7 +301,7 @@ sealed partial class Hub {
         }else{
             foreach(var item in page.Cards){
                 var row=Card(content,16,y,786,96);y+=106;
-                int art=ArtIndex(item.Action),x=21;
+                int art=HubScene.IndexOf(item.Action),x=21;
                 if(art>0){
                     var box=new PictureBox{Bounds=new Rectangle(12,12,128,72),Image=photos[art],SizeMode=PictureBoxSizeMode.Zoom};
                     row.Controls.Add(box);x=158;

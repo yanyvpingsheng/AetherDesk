@@ -55,8 +55,8 @@ struct Test{
         REQUIRE(SUCCEEDED(d->CreateQuery(&q,&freq)));
         q.Query=D3D11_QUERY_TIMESTAMP;
         REQUIRE(SUCCEEDED(d->CreateQuery(&q,&a))&&SUCCEEDED(d->CreateQuery(&q,&b)));
-        for(int i=1;i<=4;i++){
-            Options o;o.sky=i==3?1:3;o.seed=51;selectTheme(o,Theme(i));
+        for(int i=1;i<=themeCount;i++){
+            Options o;o.sky=defaultSky(Theme(i));o.seed=51;selectTheme(o,Theme(i));
             Mesh m;buildCity(m,o);renderer.upload(m);
             std::vector<double> times;
             for(int k=0;k<10;k++){

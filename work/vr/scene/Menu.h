@@ -1,10 +1,11 @@
 #pragma once
 #include "../Bar.h"
 #include "Types.h"
+#include <map>
 
 namespace qscene::menu {
 enum Action {
-    Sky=13, Weather=17, City=20, Model=23, Shuffle=24, Reset=25, Close=26, Pack=27, Woods=43, Books=44
+    Sky=13, Weather=17, City=20, Model=23, Shuffle=24, Reset=25, Close=26, Pack=27, Woods=43, Books=44, NewFirst=45, NewLast=52, Classic=53, Living=54, Anime=55
 };
 struct Button {
     int id,x,y,w;
@@ -23,31 +24,47 @@ inline constexpr Button items[]={
     {Books,    1125,111,218,L"星穹书阁"}, {Shuffle,1355,111,159,L"换一组"},
     {Model,    1526,111,190,L"模型"}, {Pack,1728,111,304,L"光影"}
 };
-inline int hit(float u,float v){
+constexpr int category(Theme t){return t<=Theme::Library?0:(int(t)-1)/4;}
+inline int group(const std::map<std::string,std::wstring>& state,const Options& o){
+    auto it=state.find("scene.tab");
+    if(it==state.end())return category(theme(o));
+    return it->second==L"1"?1:it->second==L"2"?2:0;
+}
+inline int themeId(Theme t){
+    if(t<=Theme::Festival)return City+int(t);
+    return Woods+int(t)-3;
+}
+inline Button forGroup(Button a,int page){
+    if(page==0)return a;
+    static constexpr const wchar_t* names[]={L"农家小院",L"云端大平层",L"酒店泳池",L"极光木屋",
+                                            L"魔法画室",L"晴海车站",L"风车浮岛",L"鲸海水族馆"};
+    int slot=a.id==City+1?0:a.id==City+2?1:a.id==Woods?2:a.id==Books?3:-1;
+    if(slot>=0){int n=slot+4*(page-1);a.id=NewFirst+n;a.label=names[n];}
+    return a;
+}
+inline int hit(float u,float v,int page=0){
     const float x=u*deskbar::width,y=v*312;
-    for(const auto& a:items)if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+h)return a.id;
+    if(x>=16&&x<324)for(int i=0;i<3;i++)if(y>=15+62*i&&y<69+62*i)return Classic+i;
+    for(const auto& a:items)if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+h)return forGroup(a,page).id;
     return -1;
 }
 inline bool apply(Options& o,int id,const std::vector<std::wstring>& packs){
     const auto old=o;
     if(id>=Sky&&id<Weather)o.sky=id-Sky;
     else if(id>=Weather&&id<City)o.weather=id-Weather;
-    else if((id>=City&&id<Model)||id==Woods||id==Books){
-        auto target=id==Woods?Theme::Forest:id==Books?Theme::Library:Theme(id-City);
+    else if((id>=City&&id<Model)||(id>=Woods&&id<=NewLast)){
+        auto target=id>=Woods?Theme(id-Woods+3):Theme(id-City);
         auto was=theme(o);
         selectTheme(o,target);
-        if(target!=was){
-            if(target==Theme::Forest)o.sky=1;
-            else if(target==Theme::Library)o.sky=3;
-            else if(target!=Theme::Empty&&(!o.sky||was>=Theme::Forest))o.sky=3;
-        }
+        if(target!=was&&target!=Theme::Empty&&(target>=Theme::Forest||!o.sky||was>=Theme::Forest))
+            o.sky=defaultSky(target);
     }
     else if(id==Model)o.model=!o.model;
     else if(id==Shuffle){
         if(!o.city)o.city=1;
         if(theme(o)>=Theme::Forest)o.seed=(o.seed&0xfff00000u)|((o.seed+1)&0xfffffu);
-        else {if(++o.seed==0)o.seed=1;if(theme(o)>=Theme::Forest)o.seed=0xae300000u;}
-        if(!o.sky)o.sky=3;
+        else {if(++o.seed==0)o.seed=1;if(theme(o)>=Theme::Forest)o.seed=0xaeb00000u;}
+        if(!o.sky)o.sky=defaultSky(theme(o));
     }else if(id==Reset){
         // The saved OBJ placement is independent of the environment.
         o.sky=o.weather=o.city=0;o.model=false;o.seed=Options{}.seed;o.pack.clear();
@@ -64,89 +81,21 @@ inline bool apply(Options& o,int id,const std::vector<std::wstring>& packs){
     return !same(old,o);
 }
 inline bool selected(const Options& o,int id){
-    return id==Sky+o.sky||id==Weather+o.weather||id==(theme(o)==Theme::Forest?Woods:theme(o)==Theme::Library?Books:City+o.city)||(id==Model&&o.model)||
+    return id==Sky+o.sky||id==Weather+o.weather||id==themeId(theme(o))||(id==Model&&o.model)||
            (id==Pack&&!o.pack.empty());
 }
 
 using namespace deskbar;
-inline void thumbnail(Graphics& g,const Options& o,const std::wstring& warning){
-    if(!warning.empty()){
-        const bool ok=warning.rfind(L"功能已更新",0)==0;
-        rect(g,16,15,308,178,20,ok?0x12373e:0x4c2530,ok?0x407a80:0x784455);
-        StringFormat format;
-        format.SetAlignment(StringAlignmentCenter);
-        format.SetLineAlignment(StringAlignmentCenter);
-        format.SetTrimming(StringTrimmingEllipsisCharacter);
-        SolidBrush ink(color(ok?mint:0xffd6bf));
-        const auto message=deskui::message(warning);
-        Font font(deskui::choose(L"Microsoft YaHei UI",L"Segoe UI"),message.size()>30?26.f:30.f,FontStyleBold,UnitPixel);
-        g.DrawString(message.c_str(),-1,&font,RectF(24,24,292,160),&format,&ink);
-        return;
+inline void tabs(Graphics& g,int page,int hover,int pressed){
+    constexpr const wchar_t* labels[]={L"经典场景",L"生活空间",L"二次元"};
+    for(int i=0;i<3;i++){
+        int id=Classic+i,top=15+62*i;
+        bool on=i==page,hot=hover==id;
+        rect(g,16.f,float(top),308.f,54.f,15.f,on?0x1b514e:hot?0x214359:0x14263b,
+             hot||pressed==id?ice:on?mint:0x334b67,hot?4.f:2.f);
+        text(g,labels[i],168,top+27,31,on?mint:ice,true,243);
+        if(on)rect(g,36.f,top+13.f,6.f,28.f,3.f,mint,0,0);
     }
-    const auto state=g.Save();
-    GraphicsPath clip;
-    clip.AddArc(16,15,44,44,180,90);clip.AddArc(280,15,44,44,270,90);
-    clip.AddArc(280,149,44,44,0,90);clip.AddArc(16,149,44,44,90,90);clip.CloseFigure();
-    g.SetClip(&clip);
-    constexpr unsigned topColor[]={0x11354a,0x215182,0x502e55,0x171d41};
-    constexpr unsigned horizon[]={0x3e9a9d,0x8cddfb,0xf69960,0x484b97};
-    const int k=std::clamp(o.sky,0,3);
-    LinearGradientBrush glow(Point(0,15),Point(0,171),color(topColor[k]),color(horizon[k]));
-    g.FillRectangle(&glow,16,15,308,178);
-    SolidBrush sun(color(k==2?0xffdb8c:0xfafaf2));
-    if(k)g.FillEllipse(&sun,242,k==2?74:41,43,43);
-    if(k==3){
-        SolidBrush shadow(color(0x242956));
-        g.FillEllipse(&shadow,255,33,37,37);
-        for(int i=0;i<18;i++)g.FillEllipse(&sun,165+i*71%158,20+i*13%83,3,3);
-    }
-    SolidBrush mountain(color(k==2?0x764361:k==1?0x3984a0:0x224665));
-    Point ridge[]={{16,129},{85,94},{140,114},{209,77},{278,128},{324,94},{324,193},{16,193}};
-    g.FillPolygon(&mountain,ridge,8);
-    SolidBrush nearHill(color(0x122940));
-    Point coast[]={{16,133},{96,113},{166,139},{282,116},{324,135},{324,193},{16,193}};
-    g.FillPolygon(&nearHill,coast,7);
-    if(theme(o)==Theme::Forest){
-        for(int i=0;i<10;i++){
-            int x=154+i*19,y=65+i*31%57;
-            for(int j=0;j<3;j++){
-                int w=12+6*j,t=y+j*17;
-                Point crown[]={{x,t},{x+w,t+38},{x-w,t+38}};
-                g.FillPolygon(&nearHill,crown,3);
-            }
-        }
-    }else if(theme(o)==Theme::Library){
-        Pen gold(color(0xffca75),3);
-        for(int j=0;j<3;j++){
-            g.DrawEllipse(&gold,177+j*16,65,120-j*32,100);
-        }
-        g.DrawLine(&gold,168,114,311,114);g.FillEllipse(&sun,226,103,22,22);
-    }else if(o.city){
-        unsigned random=o.seed;
-        for(int j=0;j<4;j++){
-            int x=224,y=65+j*24,w=28+j*8;
-            Point roof[]={{x-w,y+8},{x,y-7},{x+w,y+8},{x+w-5,y+12},{x-w+5,y+12}};
-            g.FillPolygon(&nearHill,roof,5);g.FillRectangle(&nearHill,x-15,y+9,30,19);
-            for(int t=-1;t<=1;t++)g.FillRectangle(&sun,x+t*9-2,y+13,4,6);
-        }
-        for(int i=132;i<330;i+=o.city==2?19:38){
-            random=1664525u*random+1013904223u;
-            int y=125+int((random>>16)%35);
-            g.FillRectangle(&nearHill,i,y,16,89);
-            for(int j=y+6;j<143;j+=10)g.FillRectangle(&sun,i+4,j,5,4);
-        }
-    }
-    if(o.weather){
-        Pen rain(Color(162,192,226,252),2.0f);
-        for(int i=0;i<32;i++){
-            int x=151+i*31%179,y=20+i*57%160;
-            if(o.weather==1)g.DrawLine(&rain,x,y,x-4,y+11);
-            else g.FillEllipse(&sun,x,y,5,5);
-        }
-    }
-    text(g,L"场景",92,65,45,ice,true,117);
-    text(g,L"B / Y   收起",121,159,29,muted,true,190);
-    g.Restore(state);
 }
 inline void symbol(Graphics& g,int id,float x,float y,unsigned fg,unsigned bg){
     const auto state=g.Save();
@@ -184,16 +133,28 @@ inline void symbol(Graphics& g,int id,float x,float y,unsigned fg,unsigned bg){
     }
     g.Restore(state);
 }
-inline void draw(std::vector<unsigned char>& buf,const Options& o,int hover,int pressed,const std::wstring& warning){
+inline void draw(std::vector<unsigned char>& buf,const Options& o,int hover,int pressed,const std::wstring& warning,int page=0){
     buf.resize(width*height*4);
     Bitmap b(width,height,width*4,PixelFormat32bppARGB,buf.data());
     Graphics g(&b);prepare(g);
     g.Clear(color(0x0c192b));
-    thumbnail(g,o,warning);
+    if(warning.empty())tabs(g,page,hover,pressed);
+    else{
+        rect(g,16,15,308,178,20,0x22394b,0x487688);
+        StringFormat format;
+        format.SetAlignment(StringAlignmentCenter);
+        format.SetLineAlignment(StringAlignmentCenter);
+        format.SetTrimming(StringTrimmingEllipsisCharacter);
+        auto message=deskui::message(warning);
+        Font font(deskui::choose(L"Microsoft YaHei UI",L"Segoe UI"),26.f,FontStyleBold,UnitPixel);
+        SolidBrush ink(color(ice));
+        g.DrawString(message.c_str(),-1,&font,RectF(24,24,292,160),&format,&ink);
+    }
     text(g,L"天空",371,56,33,muted,true,86);text(g,L"主题",371,152,33,muted,true,86);
     text(g,L"天气",1098,56,33,muted,true,86);
     Pen sep(color(0x30445b),2.f);line(g,sep,1581,24,1581,88);
-    for(const auto& a:items){
+    for(const auto& item:items){
+        auto a=forGroup(item,page);
         const bool hot=hover==a.id,down=pressed==a.id,on=selected(o,a.id);
         const bool chosen=on&&a.id!=Model&&a.id!=Pack;
         unsigned fill=down?0xbffcf1:chosen?mint:hot?0x205359:on||a.id==Close?0x12373e:0x1a2a40;
@@ -218,8 +179,8 @@ inline void draw(std::vector<unsigned char>& buf,const Options& o,int hover,int 
             Pen next(color(ink),4.0f);next.SetLineJoin(LineJoinRound);
             PointF arrow[]={{x+117,y-12},{x+128,y},{x+117,y+12}};
             g.DrawLines(&next,arrow,3);
-        }else if((a.id>=City&&a.id<Model)||a.id==Woods||a.id==Books){
-            text(g,a.id==City?deskui::choose(a.label,L"Off"):a.label,x,y,34,ink,true,float(a.w-18));
+        }else if((a.id>=City&&a.id<Model)||(a.id>=Woods&&a.id<=NewLast)){
+            text(g,a.id==City?deskui::choose(a.label,L"Off"):a.label,x,y,a.id>=NewFirst?29.f:34.f,ink,true,float(a.w-18));
         }else{
             const bool en=deskui::english();
             const float offset=a.id>=Reset?78.f:en?43.f:a.id==Weather||a.id==Weather+1||a.id==Weather+2?26.f:42.f;

@@ -64,7 +64,10 @@ static void run(){
         s.trigger=0;frame();CHECK(c.owner==-1&&c.pressed==-1);
     };
     auto command=[&](int id){
-        for(const auto& a:qscene::menu::items)if(a.id==id){click(a.x+a.w*.5f,a.y+41.f,id);return;}
+        for(const auto& item:qscene::menu::items){
+            auto a=qscene::menu::forGroup(item,qscene::menu::group(c.featureState,c.scene));
+            if(a.id==id){click(a.x+a.w*.5f,a.y+41.f,id);return;}
+        }
         CHECK(false);
     };
     c.ready[1]=true;
@@ -106,6 +109,22 @@ static void run(){
     command(24);CHECK(qscene::theme(c.scene)==qscene::Theme::Forest&&qscene::variation(c.scene)==43);
     command(44);CHECK(qscene::theme(c.scene)==qscene::Theme::Library&&c.scene.sky==3);
     save(L"library.png");
+    for(int page=1;page<=2;page++){
+        c.sceneDirty=false;c.pcWarn=0;
+        auto prev=c.scene;
+        click(149,42+page*62,53+page);
+        CHECK(!c.sceneDirty&&qscene::same(prev,c.scene));
+        for(int j=0;j<4;j++){
+            int k=1+page*4+j;
+            command(40+k);
+            CHECK(qscene::theme(c.scene)==qscene::Theme(k));
+            CHECK(c.scene.sky==qscene::defaultSky(qscene::Theme(k))&&qscene::variation(c.scene)==43);
+        }
+        save(page==1?L"living.png":L"anime.png");
+        command(26);click(950,88,12);
+        CHECK(qscene::menu::group(c.featureState,c.scene)==page);
+    }
+    click(149,42,53);
     command(21);CHECK(qscene::theme(c.scene)==qscene::Theme::Lane&&c.scene.seed==43);
     command(25);CHECK(!c.scene.enabled());
     c.notice(L"Windows 未接受点击，请检查窗口权限");

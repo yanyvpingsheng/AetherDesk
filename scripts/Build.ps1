@@ -33,7 +33,7 @@ try {
     . .\hot\Signing.ps1
     Initialize-DeskSigner
     . "$PSScriptRoot\UpdateAssets.ps1"
-    New-UpdateInputs -Destination $out -Version '0.1.3'
+    New-UpdateInputs -Destination $out -Version '0.1.4'
     # Keep locally signed development builds separate from the distribution channel.
     if(!(Test-Path "$out\AetherUpdate.exe") -and !(Test-Path "$out\update-off.txt")){
         [IO.File]::WriteAllText("$out\update-off.txt",'Local build')

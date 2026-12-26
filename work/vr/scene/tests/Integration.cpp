@@ -147,7 +147,7 @@ void run(const fs::path& dir,const fs::path& modules,const std::string& variant)
     };
     swapCode(variant);swapCode(primary);
     TEST(c.sceneMenu&&same(c.scene,newConfig));
-    for(int id:{43,44,21,22}){
+    for(int id:{43,44,45,46,47,48,49,50,51,52,21,22}){
         c.action(id);TEST(c.sceneDirty);
         auto expected=c.scene;
         TEST(wait([&]{return same(world.active()->settings,expected);}));

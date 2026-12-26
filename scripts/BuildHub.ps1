@@ -12,7 +12,7 @@ $files=@('launcher\Hub.cs','launcher\Desktop.cs','launcher\Scenes.cs','launcher\
 $common=@('/nologo','/platform:x64','/optimize+','/codepage:65001','/r:System.Core.dll','/r:System.Web.Extensions.dll',
     '/r:System.Drawing.dll','/r:System.Windows.Forms.dll',"/win32icon:$root\art\AetherDesk.ico")
 $common+="/resource:$root\docs\DESKTOP-MODS.md,DESKTOP-MODS.md"
-foreach($i in 1..4){$common+="/resource:$root\art\scene-$i.jpg,scene-$i.jpg"}
+foreach($i in 1..12){$common+="/resource:$root\art\scene-$i.jpg,scene-$i.jpg"}
 foreach($file in $files){$common+=Join-Path $root $file}
 $csc="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /target:winexe /main:Hub "/out:$out\AetherHub.exe" @common

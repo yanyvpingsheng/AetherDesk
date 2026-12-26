@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.ComponentModel;
 [assembly:AssemblyTitle("AetherDesk Update")]
 [assembly:AssemblyProduct("AetherDesk")]
-[assembly:AssemblyVersion("0.1.3.0")]
+[assembly:AssemblyVersion("0.1.4.0")]
 
 internal sealed class Update {
     const string Request=".updates/check", Status=".updates/status.txt", Notes=".updates/notes.txt";

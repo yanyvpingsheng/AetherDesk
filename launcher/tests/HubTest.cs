@@ -45,10 +45,52 @@ static class HubTest {
             if(name=="nav:phone")Check(All(h).OfType<QuestPhone.Window>().Any(),"visible phone child");
         }
     }
-    static void ClickScene(Hub h,string expected){
-        var button=All(h).OfType<Button>().First(c=>c.Text=="切换");
+    static void ClickScene(Hub h,string title,int target){
+        var row=All(h).OfType<Label>().Single(c=>c.Text==title).Parent;
+        var button=row.Controls.OfType<Button>().Single(c=>c.Text=="切换");
+        if(target!=0)Check(row.Controls.OfType<PictureBox>().Any(c=>c.Image!=null),"thumbnail "+title);
         button.PerformClick();
-        Check(File.ReadAllText(Path.Combine(root,@"场景\scene.ini")).Contains(expected),"save from live scene card");
+        Check(new HubScene(root).Theme==target,"save from live scene card "+title);
+    }
+    static void CheckScenes(string ini){
+        string[] keys={"off","lane","festival","forest","library","courtyard","penthouse",
+                       "resort","cabin","atelier","station","skies","aquarium"};
+        int[] sky={0,3,3,1,3,1,3,2,3,2,1,1,1};
+        int[] indoors={4,6,8,9,12};
+        Check(HubScene.Count==keys.Length,"all native scenes represented");
+        File.WriteAllText(ini,"# hello\ncity=1\nseed=51 # variation\nsky=3\nweather=2\nmodel=1\npack=暖金\nangle=15\n");
+        for(int i=1;i<keys.Length;i++){
+            string command="scene:"+keys[i];
+            new HubScene(root).Apply(command);
+            var data=new HubScene(root);
+            uint encoded=i<3?51u:((0xae0u+(uint)i-2)<<20)|51u;
+            string saved=File.ReadAllText(ini);
+            Check(data.Theme==i&&saved.Contains("city="+Math.Min(i,2)+"\n"),"theme readback "+command);
+            Check(saved.Contains("seed="+encoded+" # variation\n"),"encoded seed "+command);
+            Check(data.Sky==sky[i]&&data.Weather==2,"native sky without changing weather "+command);
+            Check(data.Indoor==indoors.Contains(i),"indoor setting "+command);
+            Check(saved.Contains("model=1\npack=暖金\nangle=15"),"preserve model");
+        }
+        new HubScene(root).Apply("sky:sunset");
+        new HubScene(root).Apply("scene:aquarium");
+        Check(new HubScene(root).Sky==2,"same theme keeps custom sky");
+        new HubScene(root).Apply("scene:off");
+        Check(new HubScene(root).Theme==0&&new HubScene(root).Sky==2,"hide scenery only");
+        Check(File.ReadAllText(ini).Contains("seed=51 # variation"),"remove tag");
+        new HubScene(root).Apply("scene:lane");
+        Check(new HubScene(root).Sky==2,"classic scene retains existing sky");
+        new HubScene(root).Apply("scene:forest");
+        new HubScene(root).Apply("scene:festival");
+        Check(new HubScene(root).Sky==3,"enter classic from extended scene");
+        File.WriteAllText(ini,"city=2\nseed="+0xaeb00033u+"\n");
+        Check(new HubScene(root).Theme==2,"unknown upper tag remains a festival seed");
+        File.WriteAllText(ini,"city=1\nseed="+0xaeafffffu+"\n");
+        Check(new HubScene(root).Theme==1,"never decode a tagged lane seed");
+        new HubScene(root).Apply("scene:festival");
+        Check(new HubScene(root).Theme==2&&File.ReadAllText(ini).Contains("seed=1048575\n"),
+            "clear colliding festival tag without losing variation");
+        File.WriteAllText(ini,"city=2\nseed="+0xaeafffffu+"\n");
+        Check(new HubScene(root).Theme==12,"highest extended seed");
     }
     [STAThread] public static int Main(){
         new Thread(()=>{Thread.Sleep(40000);Console.Error.WriteLine("Test timeout");Environment.Exit(4);}){IsBackground=true}.Start();
@@ -83,14 +125,8 @@ static class HubTest {
         string dir=Path.Combine(root,"场景"),shots=Path.Combine(root,"截图");
         Directory.CreateDirectory(dir);Directory.CreateDirectory(shots);
         var ini=Path.Combine(dir,"scene.ini");
+        CheckScenes(ini);
         File.WriteAllText(ini,"# hello\ncity=1\nseed=51\nsky=3\nweather=0\nmodel=1\npack=暖金\nangle=15\n");
-        foreach(var cmd in new[]{"forest","library","off","lane","festival"}){
-            new HubScene(root).Apply("scene:"+cmd);
-            int target=Array.IndexOf(new[]{"off","lane","festival","forest","library"},cmd);
-            var data=new HubScene(root);
-            Check(data.Theme==target,"theme readback");
-            Check(File.ReadAllText(ini).Contains("model=1\npack=暖金\nangle=15"),"preserve model");
-        }
         new HubScene(root).Apply("sky:day");new HubScene(root).Apply("weather:rain");
         Check(new HubScene(root).Sky==1&&new HubScene(root).Weather==1,"weather");
         Check(File.ReadAllText(ini).Contains("seed=51\n"),"seed");
@@ -107,7 +143,12 @@ static class HubTest {
             Click(h,"nav:phone");Shot(h,"phone");
             Click(h,"nav:updates");Shot(h,"tools");
             Click(h,"nav:plugins");Shot(h,"plugins");
-            Click(h,"nav:mod:scene-switcher");Shot(h,"scenes");ClickScene(h,"city=1");
+            Click(h,"nav:mod:scene-switcher");Shot(h,"scenes");
+            Check(All(h).OfType<PictureBox>().Where(c=>c.Image!=null&&c.Image.Width==800&&c.Image.Height==450).Select(c=>c.Image).Distinct().Count()==12,"all twelve thumbnails");
+            ClickScene(h,"灯笼街",1);ClickScene(h,"农家小院",5);ClickScene(h,"鲸海水族馆",12);
+            Click(h,"nav:home");
+            Check(All(h).Any(c=>c.Text=="鲸海水族馆")&&All(h).Any(c=>c.Text.Contains("室内")),"home scene title and indoors");
+            Click(h,"nav:mod:scene-switcher");
             var path=Path.Combine(root,@"桌面插件\demo.json");
             File.WriteAllText(path,@"{""title"":""Test A"",""pin"":true,""cards"":[{""title"":""Open"",""action"":""screenshots""}]}");
             Pump(1600);Click(h,"nav:mod:demo");
@@ -118,6 +159,7 @@ static class HubTest {
             File.Delete(path);Pump(1500);Check(!All(h).Any(c=>c.Name=="nav:mod:demo"),"unload");
             Click(h,"停用");Check(!All(h).Any(c=>c.Name=="nav:mod:scene-switcher"),"disabled");
             Click(h,"启用");Click(h,"nav:home");Click(h,"English");Shot(h,"english");
+            Check(All(h).Any(c=>c.Text=="Whales")&&All(h).Any(c=>c.Text.Contains("Indoors")),"English scene summary");
             h.ClientSize=new Size(1400,823);Click(h,"nav:screenshots");Shot(h,"wide");
             h.ClientSize=new Size(1048,686);Click(h,"nav:phone");Click(h,"简体中文");
             Click(h,"nav:home");h.Close();

@@ -16,7 +16,7 @@ int main(){
     check(m.size()==6);m.clear();
     check(importObj(m,square+"v 0 0 .0001\nv 1 0 .0001\nv 1 1 .0001\nf 1 2 3\nf 7 6 5\n",o));
     check(m.size()==6);m.clear();
-    for(int c=1;c<=4;c++){
+    for(int c=1;c<=themeCount;c++){
         unsigned minCount=1000000,maxCount=0;
         float limit=0,minimumArea=1.f;
         for(int i=0;i<120;i++){

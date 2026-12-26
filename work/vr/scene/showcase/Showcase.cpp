@@ -71,10 +71,10 @@ struct Showcase {
         }
         save(L"study.png",board,w*2,h*4);
     }
-    void themes(int factor){
-        for(int i=1;i<=4;i++){
+    void themes(int factor,int first,int last){
+        for(int i=first;i<=last;i++){
             Options o;o.seed=51;
-            selectTheme(o,Theme(i));o.sky=i==3?1:3;
+            selectTheme(o,Theme(i));o.sky=defaultSky(Theme(i));
             for(int j=0;j<(factor==1?2:6);++j){
                 int w=factor==1?1080:1600,h=w*9/16;
                 const float angles[]={0,-.87f,1.59f,3.15f,-.2f,.23f};
@@ -124,7 +124,7 @@ int main(int argc,char** argv){
     if(Gdiplus::GdiplusStartup(&token,&init,nullptr)!=Gdiplus::Ok)return 2;
     int result=0;
     try{Showcase studio;
-        if(argc>1 && !strncmp(argv[1],"themes",6))studio.themes(!strcmp(argv[1],"themes-full")?2:1);
+        if(argc>1 && !strncmp(argv[1],"themes",6))studio.themes(!strcmp(argv[1],"themes-full")?2:1,argc>2?atoi(argv[2]):1,argc>3?atoi(argv[3]):themeCount);
         else {if(argc>1)studio.study();studio.hero(argc>1?1:2);studio.triptych(argc>1?1:2);}
     }
     catch(const std::exception& e){puts(e.what());result=1;}

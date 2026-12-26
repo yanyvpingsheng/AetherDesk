@@ -86,7 +86,10 @@ struct Control {
   int toolbarHit(float u,float v)const{
     if(shutter.mode!=Shutter::Closed)return shutter.hit(u,v);
     if(updateui::open(featureState))return updateui::hit(featureState,u,v);
-    if(sceneMenu&&v*312<deskbar::height)return qscene::menu::hit(u,v);
+    if(sceneMenu&&v*312<deskbar::height){
+      int id=qscene::menu::hit(u,v,qscene::menu::group(featureState,scene));
+      return id>=qscene::menu::Classic&&pcWarn>GetTickCount64()?-1:id;
+    }
     if(mods.open&&v*312<deskbar::height)return deskmods::menu::hit(mods,u,v);
     int i=barHit(u,v);
     if(i==deskbar::updatesButton&&(powerDetails||pcWarn>GetTickCount64()))return -1;
@@ -103,10 +106,11 @@ struct Control {
       if(i==deskmods::menu::Open){powerDetails=false;sceneMenu=false;}
       deskmods::menu::apply(mods,i);barDirty=true;return;
     }
-    if((i>=deskbar::sceneButton&&i<=qscene::menu::Pack)||i==qscene::menu::Woods||i==qscene::menu::Books){
+    if((i>=deskbar::sceneButton&&i<=qscene::menu::Pack)||(i>=qscene::menu::Woods&&i<=qscene::menu::Anime)){
       exitAt=0;
-      if(i==deskbar::sceneButton){powerDetails=false;mods.open=false;sceneMenu=true;}
+      if(i==deskbar::sceneButton){powerDetails=false;mods.open=false;sceneMenu=true;featureState.erase("scene.tab");}
       else if(i==qscene::menu::Close)sceneMenu=false;
+      else if(sceneMenu&&i>=qscene::menu::Classic)featureState["scene.tab"]=std::to_wstring(i-qscene::menu::Classic);
       else if(sceneMenu&&qscene::menu::apply(scene,i,scenePacks))sceneDirty=true;
       else if(sceneMenu&&i==qscene::menu::Pack&&scenePacks.empty())notice(L"尚未发现光影包");
       barDirty=true;return;

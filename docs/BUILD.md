@@ -46,7 +46,7 @@ The test suite uses synthetic input, fake Android devices, D3D11 WARP and tempor
 
 ## GitHub Releases / 自动更新发布
 
-The release client checks the [latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `yanyvpingsheng/AetherDesk`. The update channel requires a canonical tag such as `v0.1.3`. A local build starts with automatic checks disabled. Builds made with a different signing key cannot consume official updates.
+The release client checks the [latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `yanyvpingsheng/AetherDesk`. The update channel requires a canonical tag such as `v0.1.4`. A local build starts with automatic checks disabled. Builds made with a different signing key cannot consume official updates.
 
 正式发布的安装版和便携版默认检查更新。本地源码构建默认关闭 GitHub 自动检查。自建版本只信任本地签名，不能接受官方签名的更新。维护发布渠道时，请保管首次构建时使用的签名密钥，禁止提交密钥目录。兼容性变动必须同步递增相应的模块接口版本。
 
@@ -54,7 +54,7 @@ For a full release, update the version in Build.ps1, Setup.cs, Hub.cs and Update
 
 ```powershell
 .\work\vr\compile.cmd hot
-.\scripts\Package.ps1 -HotVersion 0.1.4
+.\scripts\Package.ps1 -HotVersion 0.1.5
 .\scripts\UpdateTest.ps1
 .\scripts\LiveUpdateTest.ps1
 ```

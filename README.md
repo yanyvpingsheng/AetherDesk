@@ -5,9 +5,9 @@
 
 Place each monitor where you want it. Keep a Quest app beside your editor, answer a message on your phone with a controller, then turn your wrist to tilt a display. AetherDesk is a standalone Windows OpenXR application for wired Meta Quest Link. It uses a shared 3D depth buffer for all panels.
 
-![Lantern Lane, Festival, Forest Creek and Astral Library](docs/images/themes.jpg)
+[![Farmyard, Sky Loft, Poolside, Aurora, Atelier, Station, Sky Mill and Whales](docs/images/worlds.jpg)](docs/SCENES.md)
 
-*An offline render from the included scene renderer. The default background stays simple until you select a scene.*
+*Eight new places, rendered offline by AetherDesk. Open Scene in VR and choose Living or Anime. The four original environments are under Classic.*
 
 ## First run
 
@@ -16,7 +16,7 @@ Place each monitor where you want it. Keep a Quest app beside your editor, answe
 3. Select **Set up tools** on the Overview page for Android tools. The hub verifies upstream downloads against pinned SHA-256 values. Enable developer mode and authorize USB debugging on the headset for Quest app features. F-Droid needs [Java 17+](https://adoptium.net/temurin/releases/?version=17).
 4. Choose **Start VR desktop**. Close the Link overlay with the Meta button. Point and pull the trigger to click. Hold the side grip to move or rotate a panel. With grip held, use the stick for distance and size.
 
-**Release status** · v0.1.3 is an early Windows x64 release developed on Quest 2. The hub brings screenshot browsing, phone pairing and [live desktop plugins](docs/DESKTOP-MODS.md) into one window. Compatibility with other headsets is unconfirmed.
+**Release status** · v0.1.4 is an early Windows x64 release developed on Quest 2. Browse all 12 environments with previews in the hub’s [Scene switcher](docs/DESKTOP-MODS.md). Compatibility with other headsets is unconfirmed.
 
 ## Automatic updates
 
@@ -35,7 +35,7 @@ Select **Updates** on the left of the VR toolbar to check for a release, read it
 | Android phone | Pair via QR code on your LAN. The PC can use Ethernet. A separate panel supports taps, swipes, scrolling and rotation. |
 | Tools | Capture one panel or a timed left-eye view. Check headset and controller battery levels and estimated net battery power. |
 | Desktop hub | Browse screenshots, locate files in Explorer, pair a phone and manage custom pages. |
-| Scenes | Switch between Lantern Lane, Festival, Forest Creek and Astral Library. Adjust the sky and weather. Replace a static OBJ, vary fog and reflections, or apply a texture pack. |
+| Scenes | Choose from [12 Classic, Living and Anime scenes](docs/SCENES.md), including a courtyard, poolside hotel and aquarium. Adjust the sky and weather. Replace a static OBJ, vary fog and reflections, or apply a texture pack. |
 | Mods | Enable a clock, focus timer or fireflies. Load a text preset or build a signed native module without restarting the desktop. |
 
 [Controls, privacy and troubleshooting](docs/USAGE.md) · [Scene and material formats](docs/SCENES.md) · [Plugin API and examples](docs/PLUGINS.md) · [Build and test](docs/BUILD.md)

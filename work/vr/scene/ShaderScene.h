@@ -50,6 +50,8 @@ float3 source(){
     return normalize(float3(-.43,.42,-.91));
 }
 float3 haze(){
+    if(mode.z==12)return float3(.026,.218,.40);
+    if(mode.z==11)return mode.x==1?float3(.70,.895,1.):float3(.64,.463,.674);
     return mode.x==1?float3(.79,.89,.96):mode.x==2?float3(1,.656,.51):
            mode.x==3?float3(.205,.315,.475):float3(.08,.16,.245);
 }
@@ -125,6 +127,24 @@ float3 atmosphere(float3 d,float3 sun,float h,float spread){
     float3 cloud=lerp(shadow,rim,saturate(.19+.71*edge+.36*exp2(-5.*spread)-.21*cover));
     cloud+=light*(.19*exp2(-28.*spread)+.05*veil);
     c=lerp(c,cloud,(.86*cover+.09*veil)*smoothstep(.035,.172,h)*(day?.89:dusk?.96:.38));
+    if(mode.z==8&&!day&&!dusk){
+        // Two folded curtains follow world directions, never the eye buffer.
+        float angle=atan2(d.x,-d.z),t=.061*eye.w;
+        [unroll]for(int i=0;i<2;i++){
+            float a=angle+.23*i;
+            float fold=sin(4.*a+t)+.43*sin(9.*a-t*1.33)+.17*sin(19.*a+t*1.75);
+            float v=h-.24-.153*i-.088*fold;
+            float streak=.67+.24*sin(153.*a+4.*fold+.65*t)+.09*sin(327.*a-t);
+            float energy=smoothstep(-.03,.035,v)*exp2(-14.*max(0.,v))*streak+.20*exp2(-28.*abs(v));
+            c+=lerp(float3(.035,.89,.63),float3(.56,.098,.85),saturate(5.*v+.25*i))*energy;
+        }
+    }
+    if(mode.z>=9&&mode.z<=11){
+        float lobes=smoothstep(.473,.496,a)*smoothstep(.085,.23,h);
+        float hard=step(.544,a)*.15+step(.66,a)*.08;
+        float3 paint=day?lerp(float3(.64,.78,.976),float3(1.,.999,.99),saturate(.46+hard+edge*.52)):cloud+.09;
+        c=lerp(c,paint,.84*lobes);
+    }
     return c;
 }
 float3 skyline(float3 c,float3 d,float h,float spread){
@@ -152,7 +172,25 @@ float3 skyline(float3 c,float3 d,float h,float spread){
 }
 float4 skyPS(Projection i):SV_TARGET{
     float3 d=normalize(i.ray),sun=source();
-    bool water=d.y<0;
+    if(mode.z==12){
+        // Sunbeams converge on the overhead surface, with no vertical seam.
+        float3 top=mode.x==1?float3(.19,.962,.932):mode.x==2?float3(.94,.582,.88):float3(.236,.54,.987);
+        float g=saturate(.44+.56*d.y),t=eye.w*.014;
+        float3 c=lerp(float3(.018,.043,.185),float3(.012,.36,.571),g);
+        float2 uv=d.xz/(1.34+d.y);
+        c=lerp(c,top,g*g*g);
+        float shaft=noise(float2(uv.x*.098+t*.02,uv.y*.013)+.002*sin(uv.yx*7.+t)).r;
+        c+=top*(.24*pow(saturate(shaft),3.)+.46*pow(saturate(dot(d,normalize(float3(.3,.78,-.51)))),17.));
+        c+=stars(d*47.+vp.w)*.28;
+        return float4(outRGB(c),1.);
+    }
+    if(mode.z==11&&d.y<=0.){
+        float2 q=d.xz*.02/max(.085,-d.y+.08)+vp.w;
+        float height=cloudField(q+float2(eye.w*.00022,0));
+        float3 clouds=lerp(haze()*.94,float3(.99,.979,1.),smoothstep(.367,.59,height));
+        return float4(outRGB(lerp(haze(),clouds,smoothstep(0.,.35,-d.y))),1);
+    }
+    bool water=d.y<0&&mode.z!=6&&mode.z!=8;
     float2 ripple=0;
     if(water){
         float reach=(eye.y+1.65)/max(.006,-d.y);
@@ -167,9 +205,10 @@ float4 skyPS(Projection i):SV_TARGET{
     float h=max(d.y,.001);
     float spread=dot(d-sun,d-sun);
     float3 c=atmosphere(d,sun,h,spread);
-    if(h<.252)c=skyline(c,d,h,spread);
+    if(mode.z==11)c=lerp(haze(),c,smoothstep(0.,.067,d.y));
+    if(h<.252&&mode.z!=6&&mode.z!=7&&mode.z!=11)c=skyline(c,d,h,spread);
     if(water){
-        if(mode.z==3){
+        if(mode.z==3||mode.z==10){
             float4 reflected=mirror.SampleLevel(clampEdge,i.pos.xy*vp.xy+ripple*float2(.011,.024),0);
             c=c*(1.-reflected.a)+reflected.rgb;
         }
@@ -198,7 +237,7 @@ float3 projectSun(float3 p){
 }
 float4 shadowVS(Building b):SV_POSITION{
     // Planets move independently; keep them out of the static sun cache.
-    return b.glow<=-20.?float4(0,0,-1,1):float4(projectSun(b.p),1);
+    return b.glow<=-13.?float4(0,0,-1,1):float4(projectSun(b.p),1);
 }
 // The library's four planets follow the same elliptical tracks as the
 // inlaid brass orbits, with periods increasing towards the outer ring.
@@ -221,12 +260,30 @@ struct Surface {
 Surface shade(Building b,bool reflected){
     Surface o;
     if(b.glow<=-20.)movePlanet(b);
+    else if(mode.z==11&&b.glow==-13.){
+        float a=eye.w*.19;
+        float2x2 rot=float2x2(cos(a),-sin(a),sin(a),cos(a));
+        float2 hub=float2(-4.8,4.70);
+        b.p.xy=mul(rot,b.p.xy-hub)+hub;b.n.xy=mul(rot,b.n.xy);b.glow=-2.;
+    }else if(mode.z==12&&b.glow<=-15.){
+        bool big=b.glow==-19.;
+        float t=eye.w,side=b.p.z<0?1.:-1.;
+        float a=big?t*.036:t*(.114+.018*(-15.-b.glow));
+        if(big){
+            float tail=saturate((side*b.p.x+1.)*.118);
+            b.p.y+=.32*sin(t*.31+b.p.z*.057)+.78*tail*tail*sin(t*1.13-.59*side*b.p.x);
+        }else b.p.y+=.13*sin(t*1.73+b.p.x*.56+b.p.z*.26);
+        float2x2 rot=float2x2(cos(a),-sin(a),sin(a),cos(a));
+        b.p.xz=mul(rot,b.p.xz);b.n.xz=mul(rot,b.n.xz);
+        b.glow=big?.47:.72;
+    }
     float3 p=b.p,n=b.n;
     o.material=max(0.,-b.glow);
     b.glow=saturate(b.glow);
     bool road=mode.z==1||mode.z==2;
     float surface=road?-1.386:-1.65;
-    o.waterline=reflected?p.y-surface-(road?.085:0.):(mode.x?p.y+1.65:1.);
+    bool seaClip=mode.z<=4||mode.z==10;
+    o.waterline=reflected?p.y-surface-(road?.085:.003):(mode.x&&seaClip?p.y+1.65:1.);
     if(reflected)p.y=2.*surface-p.y;
     o.pos=project(camera(p));
     float light=saturate(dot(n,source()))*optics.x;
@@ -240,9 +297,26 @@ Surface shade(Building b,bool reflected){
     if(indoors)lit=lerp(lit,b.c*float3(.49,.37,.29),mode.x==1?.23:.45);
     if(road&&mode.x==3)lit+=b.c*float3(.053,.054,.078);
     if(mode.z==3&&mode.x==1)lit*=float3(1.,1.04,.99);
-    float3 color=lerp(lit,b.c*tint.w,b.glow);
     float hazeAmount=film.w*(mode.y==1?.0105:mode.y==2?.0088:mode.x==3?.0032:.0041);
     if(mode.z==3)hazeAmount*=2.5;
+    if(mode.z==6)hazeAmount*=.49;
+    if(mode.z==12)hazeAmount=film.w*.036;
+    if(mode.z==7)lit=lerp(lit,b.c*(.73+.29*sky)*float3(1.,.882,.83),.43);
+    if(mode.z==5&&mode.x==1)lit*=float3(1.07,1.028,.989);
+    if(mode.z==6||mode.z==8||mode.z==9){
+        float interior=1.-smoothstep(5.,10.,length(b.p.xz));
+        lit+=b.c*interior*float3(.297,.191,.124);
+        if(mode.z==8)lit+=b.c*(1.-interior)*float3(.09,.23,.285);
+    }
+    if(mode.z>=9){
+        // Three light bands, colored penumbrae and sky bounce for the
+        // illustrated worlds. Emissive objects keep their original colours.
+        float k=.51+.19*smoothstep(-.32,-.226,n.y)+.17*smoothstep(.08,.19,light)+.15*smoothstep(.63,.70,light);
+        float3 skyTint=mode.x==1?float3(1.06,1.04,1.12):mode.x==2?float3(1.12,.84,.826):float3(.53,.55,.86);
+        if(mode.z==12)skyTint=lerp(float3(.49,.778,1.08),float3(.976,1.13,1.21),saturate(n.y*.6+.46));
+        lit=lerp(lit,b.c*skyTint*k,.82);
+    }
+    float3 color=lerp(lit,b.c*tint.w,b.glow);
     if(road)hazeAmount*=1.9;
     float fog=1.-exp2(-hazeAmount*max(0.,length(b.p-eye.xyz)-3.));
     o.rgb=float4(lerp(color,haze(),fog*(1.-.45*b.glow)),1.-saturate(b.glow));
@@ -315,8 +389,34 @@ float3 materialDetail(Surface i,float3 c,bool mirrored){
         albedo=float3(1.17,1.04,1.12)*(.86+.22*coarse.g+.28*speck);
         spec=float3(.93,.42,.56)*(.098+.23*speck+.16*micro)*detail;
     }else albedo=1.+micro*.055;
+    if(mode.z>=9)albedo=lerp(1.,albedo,.32);
+    if(mode.z==7&&mat==12.){
+        if(mirrored)return 0;
+        float t=eye.w*.52;
+        float2 q=p.xz;
+        float2 offset=(noise(q*.012+float2(.002*t,.004*t)).rg-.5)*.026;
+        float4 m=mirror.SampleLevel(clampEdge,i.pos.xy*vp.xy+offset,0);
+        float3 reflected=m.rgb+(1.-m.a)*float3(.738,.568,.794);
+        float2 tile=abs(frac(q*1.84+offset*3.5)-.5);
+        float wave=sin(3.45*q.x+sin(q.y*2.+t)+t)+sin(q.y*4.35+1.51*sin(1.37*q.x-t)-t);
+        float caustic=.084*exp2(-9.*abs(wave))+.064*smoothstep(.42,.5,max(tile.x,tile.y));
+        float3 pool=lerp(float3(.013,.365,.59),float3(.068,.91,.885),.26+.44*coarse.r+caustic);
+        pool+=float3(.68,.95,.976)*caustic;
+        return lerp(pool,reflected,saturate((.12+.684*edge)*optics.y))+.088*micro;
+    }
     float3 light=0;
-    if(mode.z==1||mode.z==2){
+    if(mode.z==6||mode.z==8||mode.z==9){
+        float3 a=mode.z==6?float3(abs(p.x)-5.,p.y-.12,p.z+4.8):mode.z==8?p-float3(-2.66,-.55,-3.04):float3(abs(p.x)-2.65,p.y,p.z+2.76);
+        float3 b=mode.z==6?p-float3(0.,-.4,5.5):float3(abs(p.x)-3.48,p.y-.26,p.z-2.93);
+        float strength=mode.z==8?1.28+.058*sin(eye.w*4.5)+.037*sin(eye.w*9.):.76;
+        light=float3(1.,.525,.214)*(strength*exp2(-.302*dot(a,a))+.58*exp2(-.34*dot(b,b)));
+        if(mode.z==6)light+=float3(.4,.285,.139)*exp2(-.119*dot(p-float3(0,2.31,-2),p-float3(0,2.31,-2)));
+    }else if(mode.z==12){
+        float2 q=(p.xz+p.y*.32);
+        float caustic=sin(q.x*2.9+sin(q.y*2.48+eye.w*.53))+sin(q.y*3.53-sin(q.x*1.6+eye.w*.59));
+        float energy=.145*exp2(-10.*abs(caustic))*(1.-smoothstep(.21,.97,abs(n.x)));
+        light=float3(.05,.91,1.)*(energy+.097+.12*edge);
+    }else if(mode.z==1||mode.z==2){
         float2 lampXZ=float2(abs(p.x)-4.22,abs(frac(p.z/6.4+.5)-.5)*6.4-1.10);
         float d2=dot(lampXZ,lampXZ)+(p.y-.81)*(p.y-.81);
         float bounce=exp2(-.40*d2)+.7*exp2(-.098*d2);
@@ -495,6 +595,15 @@ float4 finishPS(Projection i):SV_TARGET{
     }
     float shade=contact(int2(i.pos.xy));
     c*=lerp(shade,1.,smoothstep(.48,.93,key(c)));
+    if(mode.z>=9){
+        int2 pos=int2(i.pos.xy);
+        float z=eyeDepth(pos);
+        float nearEdge=min(min(eyeDepth(pos+int2(1,0)),eyeDepth(pos+int2(0,1))),
+                           min(eyeDepth(pos-int2(1,0)),eyeDepth(pos-int2(0,1))));
+        float ink=smoothstep(.044,.17,(z-nearEdge)/max(.1,z));
+        c=lerp(c,float3(.071,.098,.194),ink*.465);
+        c=lerp(key(c).xxx,c,1.09);
+    }
     float amount=mode.z==3?.12:mode.x==1?.13:mode.z==4?.36:.42;
     c+=tint.w*g*amount*(1.-c*.51);
     c=saturate((c-.33)*1.075+.33);

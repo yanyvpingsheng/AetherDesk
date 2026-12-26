@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Reflection;
 [assembly:AssemblyTitle("AetherDesk")]
 [assembly:AssemblyProduct("AetherDesk")]
-[assembly:AssemblyVersion("0.1.3.0")]
+[assembly:AssemblyVersion("0.1.4.0")]
 
 sealed partial class Hub : Form {
     static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
@@ -98,7 +98,7 @@ sealed partial class Hub : Form {
     }
     void RefreshUpdates(){
         string local=VersionLabel(ReadSmall(VersionFile));
-        tag.Text="OpenXR     /     v"+(local==""?"0.1.3":local);
+        tag.Text="OpenXR     /     v"+(local==""?"0.1.4":local);
         bool available=File.Exists(Updater),enabled=available&&!File.Exists(UpdateOff);
         autoUpdate.Checked=enabled;
         autoUpdate.Enabled=available&&!sending;

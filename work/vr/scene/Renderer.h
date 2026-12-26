@@ -250,8 +250,8 @@ public:
         Geometry mesh;Material mat;
         {std::lock_guard<std::mutex> guard(change);if(opt.city||opt.model)mesh=model;mat=surface;}
         const auto place=theme(opt);
-        const bool sky=opt.sky!=0,rain=opt.weather!=0&&place!=Theme::Library,
-                   reflect=sky&&opt.city&&place!=Theme::Library&&mesh.count;
+        const bool sky=opt.sky!=0,rain=opt.weather!=0&&!indoor(place),
+                   reflect=sky&&mesh.count&&(place==Theme::Lane||place==Theme::Festival||place==Theme::Forest||place==Theme::Resort||place==Theme::Station);
         const bool petals=sky&&!rain&&(place==Theme::Lane||place==Theme::Festival)&&mesh.count;
         if(!sky&&!rain&&!mesh.count)return;
         const auto& f=view.fov;
@@ -269,7 +269,7 @@ public:
         auto p=view.pose.position;
         Constants k{view.pose.orientation,{p.x,p.y,p.z,seconds},{2/(r-l),2/(u-d),-(r+l)/(r-l),-(u+d)/(u-d)},
                     {1.f/w,1.f/h,srgb&&!finish?1.f:0.f,float(hash(opt.seed)>>8)/16777216.f},
-                    {unsigned(opt.sky),unsigned(opt.weather),unsigned(place),variation(opt)},mat.look,
+                    {unsigned(opt.sky),rain?unsigned(opt.weather):0u,unsigned(place),variation(opt)},mat.look,
                     {1.f/mesh.radius,2.f*mesh.radius/float(mesh.size),srgb?1.f:0.f,0}};
         D3D11_MAPPED_SUBRESOURCE map{};
         check(c->Map(params.Get(),0,D3D11_MAP_WRITE_DISCARD,0,&map),"constants map");

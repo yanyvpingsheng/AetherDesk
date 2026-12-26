@@ -7,6 +7,43 @@ using System.Text;
 // Mirror scene/Types.h and Menu.h. Only touch keys affected by a deliberate
 // button press. Preserve the user's model placement, look, comments and seed.
 internal sealed class HubScene {
+    // Array index is the native Theme value and the thumbnail resource number.
+    sealed class Scene {
+        internal readonly string Command, Zh, En;
+        internal readonly uint Sky;
+        internal readonly bool Indoor;
+        internal Scene(string key,string zh,string en,uint sky,bool indoor=false){
+            Command="scene:"+key; Zh=zh; En=en; Sky=sky; Indoor=indoor;
+        }
+    }
+    static readonly Scene[] Scenes={
+        new Scene("off","纯净空间","Open space",0),
+        new Scene("lane","灯笼街","Lantern Lane",3),
+        new Scene("festival","祭典","Festival",3),
+        new Scene("forest","山林溪谷","Forest Creek",1),
+        new Scene("library","星穹书阁","Astral Library",3,true),
+        new Scene("courtyard","农家小院","Farmyard",1),
+        new Scene("penthouse","云端大平层","Sky Loft",3,true),
+        new Scene("resort","酒店泳池","Poolside",2),
+        new Scene("cabin","极光木屋","Aurora",3,true),
+        new Scene("atelier","魔法画室","Atelier",2,true),
+        new Scene("station","晴海车站","Station",1),
+        new Scene("skies","风车浮岛","Sky Mill",1),
+        new Scene("aquarium","鲸海水族馆","Whales",1,true)
+    };
+    internal static int Count {get{return Scenes.Length;}}
+    internal static int IndexOf(string command){
+        for(int i=0;i<Scenes.Length;i++)if(Scenes[i].Command==command)return i;
+        return -1;
+    }
+    internal string Title(bool zh){return zh?Scenes[Theme].Zh:Scenes[Theme].En;}
+    internal bool Indoor {get{return Scenes[Theme].Indoor;}}
+    const uint TagBase=0xae0u, VariationMask=0xfffffu;
+    static bool Tagged(uint value){
+        uint tag=value>>20;
+        return tag>TagBase && tag<=TagBase+(uint)Count-3;
+    }
+
     public int Theme,Sky,Weather;
     uint seed;
     readonly string path;
@@ -35,7 +72,7 @@ internal sealed class HubScene {
         }
         seed=Number("seed",42,UInt32.MaxValue);
         Theme=(int)Number("city",0,2);
-        if(Theme==2)Theme=(seed>>20)==0xae1?3:(seed>>20)==0xae2?4:2;
+        if(Theme==2&&Tagged(seed))Theme=(int)((seed>>20)-TagBase)+2;
         Sky=(int)Number("sky",0,3);
         Weather=(int)Number("weather",0,2);
     }
@@ -48,17 +85,13 @@ internal sealed class HubScene {
     }
     public void Apply(string command){
         var changes=new Dictionary<string,uint>();
-        var scenes=new[]{"scene:off","scene:lane","scene:festival","scene:forest","scene:library"};
-        int t=Array.IndexOf(scenes,command);
+        int t=IndexOf(command);
         if(t>=0){
-            uint variation=Theme>=3?seed&0xfffff:seed;
-            if(t==3||t==4)variation=(t==3?0xae100000u:0xae200000u)|(variation&0xfffff);
-            else if(t==2&&((variation>>20)==0xae1||(variation>>20)==0xae2))variation&=0xfffff;
+            uint variation=Theme>=3?seed&VariationMask:seed;
+            if(t>=3)variation=((TagBase+(uint)t-2)<<20)|(variation&VariationMask);
+            else if(t==2&&Tagged(variation))variation&=VariationMask;
             changes["city"]=(uint)Math.Min(2,t);changes["seed"]=variation;
-            if(t!=Theme){
-                if(t==3)changes["sky"]=1;
-                else if(t==4||(t!=0&&(Sky==0||Theme>=3)))changes["sky"]=3;
-            }
+            if(t!=Theme&&t!=0&&(t>=3||Sky==0||Theme>=3))changes["sky"]=Scenes[t].Sky;
         }else{
             int sky=Array.IndexOf(new[]{"sky:day","sky:sunset","sky:night"},command);
             int weather=Array.IndexOf(new[]{"weather:clear","weather:rain","weather:snow"},command);

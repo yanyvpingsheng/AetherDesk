@@ -33,6 +33,19 @@ foreach($file in 'AetherDesk.exe','AetherHub.exe','AetherPhone.exe','AetherUpdat
 foreach($file in 'README.md','README.zh-CN.md','LICENSE','THIRD_PARTY.md','docs\USAGE.md','docs\PLUGINS.md','docs\SCENES.md',
                  'licenses\scrcpy-2.7.txt','licenses\FFmpeg-LGPL-2.1.txt','scripts\Dependencies.ps1',
                  'examples\evening\name.txt','examples\evening\enabled.txt','examples\evening\preset.ini'){Add-Payload $root $file}
+# Old workers require the original ZIP inventory. The hub embeds the
+# thumbnails, and packaged Markdown links to the matching tag for artwork.
+$repo='yanyvpingsheng/AetherDesk'
+$artRoot="https://raw.githubusercontent.com/$repo/v$version"
+$guide="https://github.com/$repo/blob/v$version/docs/DESKTOP-MODS.md"
+foreach($doc in 'README.md','README.zh-CN.md','docs\SCENES.md','docs\USAGE.md'){
+    $path=Join-Path $stage $doc
+    $text=[IO.File]::ReadAllText($path)
+    $text=$text.Replace('src="art/mark.png"',('src="'+$artRoot+'/art/mark.png"'))
+    $text=$text.Replace('](docs/images/',"]($artRoot/docs/images/").Replace('](images/',"]($artRoot/docs/images/")
+    $text=$text.Replace('](docs/DESKTOP-MODS.md)',"]($guide)").Replace('](DESKTOP-MODS.md)',"]($guide)")
+    [IO.File]::WriteAllText($path,$text,[Text.UTF8Encoding]::new($false))
+}
 foreach($name in 'Clock.cpp','ModApi.h'){Add-Payload $root "work\vr\mods\$name" "examples\$name"}
 foreach($file in 'pinyin.bin','THIRD-PARTY-NOTICES.txt'){Add-Payload $root "work\vr\pinyin\$file" "$bin\pinyin\$file"}
 Add-Payload $root 'work\vr\scene\sample.obj' '场景\model.obj'
