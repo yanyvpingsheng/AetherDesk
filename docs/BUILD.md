@@ -43,3 +43,24 @@ The test suite uses synthetic input, fake Android devices, D3D11 WARP and tempor
 - Run `.\scripts\Build.ps1` when changing the host. Keep `work/vr/hot/keys` local. A different PC or Windows user should use its own source checkout and sign its own binaries.
 
 界面、输入和场景代码在接口兼容时可用 `.\work\vr\compile.cmd hot` 发布。独立功能见[插件指南](PLUGINS.md)。改动设备传输、跨模块数据结构或 OpenXR 生命周期时需要重建并重启主程序。模块签名校验与 Windows Authenticode 程序签名是两套机制，当前安装包未使用 Windows 发行者证书签名。
+
+## GitHub Releases / 自动更新发布
+
+The release client checks the [latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `yanyvpingsheng/AetherDesk`. The update channel requires a canonical tag such as `v0.1.1`. A local build starts with automatic checks disabled. Builds made with a different signing key cannot consume official updates.
+
+正式发布的安装版和便携版默认检查更新。本地源码构建默认关闭 GitHub 自动检查。自建版本只信任本地签名，不能接受官方签名的更新。维护发布渠道时，请保管首次构建时使用的签名密钥，禁止提交密钥目录。兼容性变动必须同步递增相应的模块接口版本。
+
+For a full release, update the version in Build.ps1, Setup.cs, Hub.cs and Update.cs, then run the build and packaging commands above. For a hot-only release, start with the exact host and helper binaries of the previous public package, publish only the compatible feature or built-in plugin changes, and use the following example with the next version. Recompiling the host or helpers changes binary hashes and can require an exit for those components.
+
+```powershell
+.\work\vr\compile.cmd hot
+.\scripts\Package.ps1 -HotVersion 0.1.2
+.\scripts\UpdateTest.ps1
+.\scripts\LiveUpdateTest.ps1
+```
+
+纯热更新沿用上一版的主程序、启动器和助手文件，只重编实际改动的模块。使用 `-HotVersion` 指定更高的版本号，已有用户就能在桌面运行中完成全部更新。常规版本也会先发布兼容模块，剩余文件在相关进程正常退出后自动替换。
+
+Upload the four files named in `dist/SHA256SUMS.txt` and that checksum file to a **draft** release. Verify all five assets before marking it latest. Keep the ZIP name and bytes intact. Its exact digest, size, version and compatibility fingerprint are signed in `AetherDesk-update.txt`. The client also verifies each module signature. Publish a higher version for a correction. Keep the original signing identity across releases.
+
+先创建 GitHub 草稿版本，上传校验表中列出的四个文件及校验表本身，核对后再发布为最新正式版。请勿改名或重压缩 ZIP。更新器会重新核对版本、大小、摘要、兼容性及模块签名。更新文件清单由 `launcher/UpdatePlan.cs` 限定，改变打包结构前需先发布支持新格式的客户端。

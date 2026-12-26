@@ -32,6 +32,12 @@ try {
     }
     . .\hot\Signing.ps1
     Initialize-DeskSigner
+    . "$PSScriptRoot\UpdateAssets.ps1"
+    New-UpdateInputs -Destination $out -Version '0.1.1'
+    # Keep locally signed development builds separate from the distribution channel.
+    if(!(Test-Path "$out\AetherUpdate.exe") -and !(Test-Path "$out\update-off.txt")){
+        [IO.File]::WriteAllText("$out\update-off.txt",'Local build')
+    }
     Invoke-Compiler '.\compile.cmd' @('build')
     Copy-Item -LiteralPath .\Desk.exe -Destination "$out\AetherDesk.exe" -Force
     Invoke-Compiler '.\hot\tests\compile-check.cmd'
@@ -64,6 +70,10 @@ try {
     }
     Invoke-Compiler $cs @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
         '/r:System.Windows.Forms.dll','/r:System.Drawing.dll',"/win32icon:$root\art\AetherDesk.ico","/out:$out\AetherHub.exe","$root\launcher\Hub.cs")
+    Invoke-Compiler $cs @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
+        '/r:System.IO.Compression.dll','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll',
+        "/win32icon:$root\art\AetherDesk.ico","/out:$out\AetherUpdate.exe","$vr\hot\keys\ReleaseKey.cs",
+        "$root\launcher\Feed.cs","$root\launcher\UpdatePlan.cs","$root\launcher\Update.cs")
     if($Runtime){ & "$PSScriptRoot\Dependencies.ps1" -Runtime -Destination $out }
     elseif($Offline){
         Copy-Item -LiteralPath .\xr\x64\bin\openxr_loader.dll -Destination $bin -Force

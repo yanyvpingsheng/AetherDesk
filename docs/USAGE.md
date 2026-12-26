@@ -43,12 +43,28 @@ Look to your right, about 70° from center in the default layout. The phone pane
 - Snap captures a panel or takes a timed left-eye view after 3, 5 or 10 seconds. PNGs go in 截图. Net battery watts are estimated from charge and voltage changes. They describe the battery, not USB input. 截图可选单屏或左眼视野倒计时。电量旁的功率根据电荷变化和电压估算，正数回充，负数掉电，不能当作 USB 输入功率。
 - Third-party labels, content and certain low-level diagnostics may remain in the source language. 应用自己的内容、部分系统错误及第三方资料可能保留原语言。
 
+<a id="updates"></a>
+
+## GitHub updates / 自动更新
+
+Release builds check yanyvpingsheng/AetherDesk on GitHub at startup and once an hour while the hub or VR desktop is open. Checks use the public latest stable release, without a personal access token. GitHub receives ordinary HTTPS requests. The updater sends no pairing information, screen contents or diagnostics. The update switch is independent of the Android tools button.
+
+发布版会在启动时及启动器或 VR 桌面打开期间每小时检查一次 GitHub 正式版本，跳过预发布。无需 GitHub 登录。更新器只发起普通 HTTPS 请求，不上传设备身份、屏幕或日志。启动器底部的「GitHub 更新」可关闭自动检查，手动「立即检查」仍可用。关闭开关不会取消已下载且已验证的更新。
+
+The download is a complete release ZIP. The updater checks a signed manifest, the ZIP digest and each module signature. Compatible live components load independently of the remaining files. If an update is pending, close the desktop and hub at your convenience. Close the phone helper if it needs replacing. A running Quest app can keep its Android host alive. To finish that update, save your work and exit the Quest app from the sidebar. Never force-stop an app for the updater.
+
+更新器下载完整 ZIP，校验签名清单、压缩包摘要及模块签名。能热更的部分先加载。若提示等待退出，方便时正常退出桌面、启动器及需要替换的手机助手即可。正在运行的头显应用可能让安卓助手留驻。如需更新该助手，请先保存进度再从侧栏退出当前应用。更新器不会强制关闭它们，待安装包会留在本地，重新应用前再次验签。
+
+For the first upgrade from the public 0.1.0 release, close the apps and download AetherUpdate.exe from the official release. Place it next to AetherDesk.exe and double-click it. This one-time step adds the automatic updater in place. Settings, layouts, captures, phone selection, custom plugins, modified stock artwork and plugin toggles are preserved. Keep a backup of your personal files.
+
+公开版 0.1.0 没有自动更新器。首次升级请先关闭相关程序，把官方发布页的 AetherUpdate.exe 放在原 AetherDesk.exe 旁，双击确认。旧安装目录为 %LOCALAPPDATA%\AetherDesk\0.1.0。更新会保留原目录、布局、截图、手机选择、当前场景、已修改的默认模型和光影素材、第三方插件与开关。重要个人文件仍建议自行备份。
+
 ## Setup and privacy / 安装与隐私
 
 If first-run downloads fail, retry Verify tools. To see the full error, open PowerShell in the installation directory and run `.\scripts\Dependencies.ps1 -Runtime -Destination .`. The script restores missing files from pinned upstream packages. The Android tools are installed locally. Downloaded archives are cached in `%LOCALAPPDATA%\AetherDesk\Cache`.
 
 如果首次下载失败，点「校验组件」重试。也可在安装目录运行上面的 PowerShell 命令查看详细错误。先核验下载包的 SHA-256，再运行其中的程序。组件压缩包会缓存到上述用户目录。
 
-The installer creates a Start menu shortcut and installs under `%LOCALAPPDATA%\AetherDesk\0.1.0`. Portable users can choose any writable local directory. Screenshots, phone selection, app catalog, layout, logs and live state are local. Keep them private. Remove AetherDesk by stopping the desktop, backing up any presets or captures you want to keep, and removing the install folder and shortcut. ADB authorizations belong to Android and are revoked separately.
+The installer creates a Start menu shortcut and installs under `%LOCALAPPDATA%\AetherDesk\Desktop`. Portable users can choose any writable local directory. Screenshots, phone selection, app catalog, layout, logs and live state are local. Keep them private. Remove AetherDesk by stopping the desktop, backing up any presets or captures you want to keep, and removing the install folder and shortcut. ADB authorizations belong to Android and are revoked separately.
 
 安装程序写入当前用户的上述目录并创建开始菜单快捷方式。便携包可放在有写入权限的本地目录。截图、手机选择、应用目录、屏幕布局、日志和运行状态请勿公开。卸载时先退出桌面，备份需要保留的预设和截图，再移除安装目录和快捷方式。安卓调试授权需在设备上另行撤销。

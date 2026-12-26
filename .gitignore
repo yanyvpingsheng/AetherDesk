@@ -1,6 +1,7 @@
 /outputs/
 /dist/
 /cache/
+**/.updates/
 /.scratch/
 /work/vr/xr/
 /work/vr/vendor/

@@ -156,6 +156,17 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,LPWSTR cmd,int){
   HANDLE stop=CreateEventW(nullptr,TRUE,FALSE,haltName);
   wchar_t name[MAX_PATH*4]{};GetModuleFileNameW(nullptr,name,_countof(name));
   auto dir=fs::path(name).parent_path();home=dir;bin=dir;
+  // Also cover direct launches outside the hub. The worker owns network I/O,
+  // signature checks and downloads. Neither XR initialization nor frames wait.
+  if(!test){
+    auto updater=dir/L"AetherUpdate.exe";
+    std::wstring args=L"\""+updater.native()+L"\" --watch";
+    STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
+    if(CreateProcessW(updater.c_str(),args.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,
+                      nullptr,dir.c_str(),&si,&pi)){
+      CloseHandle(pi.hThread);CloseHandle(pi.hProcess);
+    }
+  }
   if(fs::exists(dir/L"Link工具"/L"VR"))bin=dir/L"Link工具"/L"VR";
   else if(dir.parent_path().filename()==L"Link工具")home=dir.parent_path().parent_path();
   else if(dir.parent_path().filename()==L"work")home=dir.parent_path().parent_path()/L"outputs";

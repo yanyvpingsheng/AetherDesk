@@ -7,10 +7,10 @@ using System.Reflection;
 using System.Windows.Forms;
 [assembly:AssemblyTitle("AetherDesk Setup")]
 [assembly:AssemblyProduct("AetherDesk")]
-[assembly:AssemblyVersion("0.1.0.0")]
+[assembly:AssemblyVersion("0.1.1.0")]
 
 static class Setup {
-    const string Version="0.1.0";
+    const string Version="0.1.1";
     static readonly bool Chinese=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh";
     static string T(string en,string zh){return Chinese?zh:en;}
     const string Title="AetherDesk  "+Version;
@@ -41,7 +41,7 @@ static class Setup {
     }
     static void Shortcut(string dir){
         string programs=Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-        string link=Path.Combine(programs,"AetherDesk "+Version+".lnk");
+        string link=Path.Combine(programs,"AetherDesk.lnk");
         if(File.Exists(link))return;
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic item=shell.CreateShortcut(link);
@@ -51,7 +51,7 @@ static class Setup {
         bool unpack=args.Length==2&&args[0]=="--extract";
         try{
             if(unpack){Extract(Path.GetFullPath(args[1]));return 0;}
-            string target=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AetherDesk",Version);
+            string target=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AetherDesk","Desktop");
             string msg=T("Install AetherDesk for this Windows user?","为当前 Windows 用户安装以太桌面？")+
               "\n\n"+target+"\n\n"+T("Setup adds a Start menu shortcut. The hub can download Android tools on first use (about 17 MiB).",
               "安装将创建开始菜单快捷方式。首次使用时可在启动器中下载约 17 MiB 的安卓组件。")+

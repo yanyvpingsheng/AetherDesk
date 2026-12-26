@@ -11,6 +11,7 @@ function Assert-Run([string]$file){
 }
 try {
     $env:AETHERDESK_LANG='zh'
+    & "$PSScriptRoot\FeedTest.ps1"
     foreach($cmd in '.\hot\signcheck\check.ps1','.\hot\tests\check.ps1','.\scene\tests\build.cmd','.\scene\tests\run.ps1',
                      '.\rotatetest\build.cmd','.\kbtest\build.cmd','.\spatialtest\build.cmd','.\pinyin\test.cmd',
                      '.\powertest\build.cmd','.\check-desk.cmd','.\installer\job-test.cmd'){
